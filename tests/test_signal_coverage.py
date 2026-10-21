@@ -887,12 +887,44 @@ class TestInterval:
         iv = Interval(0.0, 1.0, 0)
         assert iv.low == 0.0
         assert iv.high == 1.0
-        assert iv.lsb == 0.0
+        assert iv.lsb == 0 and isinstance(iv.lsb, int)
 
     def test_negative_range(self):
         iv = Interval(-1.0, 1.0, 0)
         assert iv.low == -1.0
         assert iv.high == 1.0
+
+    def test_get_interval_untyped_raises(self):
+        """A raw tree has no type annotation; libfaust used to abort here."""
+        s = sig_mul(sig_input(0), sig_real(3.0))
+        with pytest.raises(RuntimeError, match="no type annotation"):
+            s.get_interval()
+
+    def test_set_interval_untyped_raises(self):
+        s = sig_mul(sig_input(0), sig_real(3.0))
+        with pytest.raises(RuntimeError, match="no type annotation"):
+            s.set_interval(Interval(0.0, 1.0, 0))
+
+    def test_get_interval_normalized(self):
+        """Input range is [-1, 1], so input*0.5 + 0.5 spans [0, 1]."""
+        s = sig_add(sig_mul(sig_input(0), sig_real(0.5)), sig_real(0.5))
+        iv = simplify_to_normal_form(s).get_interval()
+        assert (iv.low, iv.high) == (0.0, 1.0)
+
+    def test_get_nature(self):
+        assert simplify_to_normal_form(sig_int(3)).get_nature() == SType.kSInt
+        n = simplify_to_normal_form(sig_mul(sig_input(0), sig_real(2.0)))
+        assert n.get_nature() == SType.kSReal
+
+    def test_get_nature_untyped_raises(self):
+        with pytest.raises(RuntimeError, match="no type annotation"):
+            sig_mul(sig_input(0), sig_real(3.0)).get_nature()
+
+    def test_set_interval_roundtrip(self):
+        n = simplify_to_normal_form(sig_mul(sig_input(0), sig_real(2.0)))
+        n.set_interval(Interval(-4.0, 4.0, -10))
+        iv = n.get_interval()
+        assert (iv.low, iv.high, iv.lsb) == (-4.0, 4.0, -10)
 
 
 # ---------------------------------------------------------------------------

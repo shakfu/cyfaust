@@ -58,4 +58,5 @@ nav:
     - Resource Cleanup: dev/cleaning-up.md
     - Box API Design: dev/cyfaust_block_api.md
     - Soundfile API: dev/soundfile.md
+    - Faust master-dev Check: dev/faust-master-dev-2.90.10.md
     - Useful Links: dev/links.md

@@ -25,6 +25,10 @@ def sig_or_int(var: Signal | int) -> Signal:
     raise TypeError("argument must be an int")
 
 
+_UNTYPED_SIGNAL = ("signal has no type annotation; "
+                   "call simplify_to_normal_form() first")
+
+
 class signal_context:
     def __enter__(self):
         # Create global compilation context, has to be done first.
@@ -85,8 +89,10 @@ cdef class Interval:
 
     @staticmethod
     cdef Interval from_ptr(fs.Interval* ptr):
-        """Wrap Interval from pointer"""
-        cdef Interval ival = Interval.__new__(Interval)
+        """Wrap Interval from pointer, taking ownership of it."""
+        # __new__ runs __cinit__, which needs arguments and allocates.
+        cdef Interval ival = Interval.__new__(Interval, 0.0, 0.0, 0)
+        del ival.ptr
         ival.ptr = ptr
         return ival
 
@@ -99,7 +105,7 @@ cdef class Interval:
         return self.ptr.fHi
 
     @property
-    def lsb(self) -> float:
+    def lsb(self) -> int:
         return self.ptr.fLSB
 
 
@@ -237,21 +243,36 @@ cdef class Signal:
         """Return the arity of a foreign function."""
         return ffarity(self)
 
-    # get_interval / set_interval: These require signals that have been
-    # through type inference (e.g. after compilation). Calling them on raw
-    # signal trees causes a null dereference abort in libfaust's smart
-    # pointer layer. Uncomment when there's a safe way to check whether
-    # a signal has been type-annotated.
-    #
-    # def get_interval(self) -> Interval:
-    #     """Get the signal interval (lo, hi, lsb)."""
-    #     cdef fs.Interval* heap_ival = new fs.Interval(0, 0.0, 0)
-    #     heap_ival[0] = fs.getSigInterval(self.ptr)
-    #     return Interval.from_ptr(heap_ival)
-    #
-    # def set_interval(self, Interval iv):
-    #     """Set the signal interval."""
-    #     fs.setSigInterval(self.ptr, iv.ptr[0])
+    def get_interval(self) -> Interval:
+        """Get the signal interval (lo, hi, lsb).
+
+        Raises RuntimeError if the signal has no type annotation, e.g. a raw
+        tree not passed through simplify_to_normal_form().
+        """
+        try:
+            return Interval.from_ptr(fs.newSigInterval(self.ptr))
+        except RuntimeError as e:
+            raise RuntimeError(_UNTYPED_SIGNAL) from e
+
+    def set_interval(self, Interval iv):
+        """Set the signal interval.
+
+        Raises RuntimeError if the signal has no type annotation.
+        """
+        try:
+            fs.setSigInterval(self.ptr, iv.ptr[0])
+        except RuntimeError as e:
+            raise RuntimeError(_UNTYPED_SIGNAL) from e
+
+    def get_nature(self) -> SType:
+        """Get the signal nature (kSInt or kSReal).
+
+        Raises RuntimeError if the signal has no type annotation.
+        """
+        try:
+            return SType(fs.getSigNature(self.ptr))
+        except RuntimeError as e:
+            raise RuntimeError(_UNTYPED_SIGNAL) from e
 
     def attach(self, Signal other) -> Signal:
         """Create an attached signal from another signal
@@ -771,25 +792,6 @@ def destroy_lib_context():
     """Destroy global compilation context, has to be done last.
     """
     fs.destroyLibContext()
-
-# def get_sig_interval(Signal s) -> Interval:
-#     """Get the signal interval.
-
-#     s - the signal
-
-#     returns the signal interval
-#     """
-#     cdef fs.Interval ival = fs.getSigInterval(s.ptr)
-#     return Interval.from_ptr(ival)
-
-# def set_sig_interval(Signal s, Interval inter):
-#     """Set the signal interval.
-
-#     s - the signal
-
-#     inter - the signal interval
-#     """
-#     fs.setSigInterval(s.ptr, inter.ptr)
 
 def is_nil(Signal s) -> bool:
     """Check if a signal is nil.

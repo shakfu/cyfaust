@@ -3,6 +3,9 @@
 from libcpp.string cimport string
 from libcpp.map cimport map
 from libc.stdlib cimport malloc, free
+cimport cython
+from libcpp.unordered_set cimport unordered_set
+from cpython.ref cimport PyObject
 from cython.operator cimport dereference as deref, preincrement as inc
 
 from . cimport faust_interp as fi
@@ -154,6 +157,7 @@ cdef class RtAudioDriver:
     """faust audio driver using rtaudio cross-platform lib."""
     cdef fi.rtaudio *ptr
     cdef bint ptr_owner
+    cdef object _dsp                 # keeps the playing instance alive
 
     def __dealloc__(self):
         if self.ptr and self.ptr_owner:
@@ -166,7 +170,9 @@ cdef class RtAudioDriver:
 
     def set_dsp(self, dsp: InterpreterDsp):
         """"set InterpreterDsp instance."""
+        dsp._check_live()
         self.ptr.setDsp(<fi.dsp*>dsp.ptr)
+        self._dsp = dsp
 
     def init(self, dsp: InterpreterDsp) -> bool:
         """initialize with dsp instance."""
@@ -228,27 +234,40 @@ cdef class InterpreterDspFactory:
 
     cdef fi.interpreter_dsp_factory* ptr
     cdef bint ptr_owner
-    cdef set instances
+    # Live instances, borrowed: each holds us strongly and erases itself on
+    # dealloc. A C++ set because the GC may clear a Python container first.
+    cdef unordered_set[PyObject*] instances
     cdef object __weakref__          # make wrappers weak-referenceable
 
     def __cinit__(self):
         self.ptr = NULL
         self.ptr_owner = False
-        self.instances = set()
         _live_factories.add(self)
 
     def __dealloc__(self):
         if self.ptr and self.ptr_owner:
-            instances = self.instances.copy()
-            while instances:
-                i = instances.pop()
-                i.delete()
+            self._delete_instances()
             fi.deleteInterpreterDSPFactory(self.ptr)
             self.ptr = NULL
 
+    cdef void _delete_instances(self):
+        """Free live instances; each must go before the factory it uses."""
+        cdef PyObject* p
+        for p in self.instances:     # delete() does not erase
+            (<InterpreterDsp><object>p).delete()
+
+    cdef InterpreterDsp _track(self, fi.interpreter_dsp* ptr):
+        """Wrap an instance that owns ptr and keeps this factory alive."""
+        cdef InterpreterDsp instance = InterpreterDsp.from_ptr(ptr, True)
+        instance._factory = self
+        self.instances.insert(<PyObject*>instance)
+        return instance
+
     cdef void _invalidate(self):
-        """Drop our reference to a C++ factory destroyed out-of-band (e.g. by
-        delete_all_dsp_factories) so __dealloc__ won't delete it a second time."""
+        """Prepare for out-of-band destruction (delete_all_dsp_factories): free
+        our instances while the factory lives, then drop the pointer so
+        __dealloc__ won't delete it a second time."""
+        self._delete_instances()
         self.ptr = NULL
         self.ptr_owner = False
 
@@ -286,11 +305,7 @@ cdef class InterpreterDspFactory:
 
     def create_dsp_instance(self) -> InterpreterDsp:
         """Create a new DSP instance, to be deleted with C++ 'delete'"""
-        cdef fi.interpreter_dsp* dsp = self.ptr.createDSPInstance()
-        cdef InterpreterDsp instance = InterpreterDsp.from_ptr(dsp)
-        instance._factory_ref = weakref.ref(self)
-        self.instances.add(instance)
-        return instance
+        return self._track(self.ptr.createDSPInstance())
 
     def set_memory_manager(self, object manager):
         """Set a custom memory manager to be used when creating instances.
@@ -509,6 +524,7 @@ cdef class MetaCollector:
         return result
 
 
+@cython.no_gc_clear  # GC must not drop the instance->factory link before __dealloc__
 cdef class InterpreterDsp:
     """DSP instance class with methods."""
 
@@ -517,9 +533,12 @@ cdef class InterpreterDsp:
     cdef fg.SoundUI* sound_ui
     cdef fg.APIUI* api_ui            # lazily built zone map for get/set_param
     cdef object _params_cache        # cached list[Param] once the UI is built
-    cdef object _factory_ref         # weakref to the owning factory (or None)
+    cdef object _factory             # owning factory, kept alive by us
+    cdef object __weakref__          # make wrappers weak-referenceable
 
     def __dealloc__(self):
+        if self._factory is not None:
+            (<InterpreterDspFactory>self._factory).instances.erase(<PyObject*>self)
         if self.sound_ui:
             del self.sound_ui
             self.sound_ui = NULL
@@ -536,14 +555,14 @@ cdef class InterpreterDsp:
         self.sound_ui = NULL
         self.api_ui = NULL
         self._params_cache = None
-        self._factory_ref = None
+        self._factory = None
 
     def delete(self):
         """Delete the underlying DSP instance.
 
         Idempotent: nulls the pointer after freeing so a second call -- e.g. the
-        parent factory deleting its tracked instances on teardown after the user
-        already called delete() -- is a safe no-op rather than a double free.
+        factory freeing live instances in delete_all_dsp_factories() after the
+        user already called delete() -- is a safe no-op rather than a double free.
         """
         if self.sound_ui:
             del self.sound_ui
@@ -555,6 +574,14 @@ cdef class InterpreterDsp:
             del self.ptr
             self.ptr = NULL
 
+    cdef int _check_live(self) except -1:
+        """Raise instead of dereferencing a freed instance."""
+        if self.ptr == NULL:
+            raise RuntimeError(
+                "DSP instance is deleted: delete() was called or "
+                "delete_all_dsp_factories() ran")
+        return 0
+
     @staticmethod
     cdef InterpreterDsp from_ptr(fi.interpreter_dsp* ptr, bint owner=False):
         """Wrap the dsp instance and manage its lifetime."""
@@ -565,53 +592,48 @@ cdef class InterpreterDsp:
 
     def get_numinputs(self) -> int:
         """Return instance number of audio inputs."""
+        self._check_live()
         return self.ptr.getNumInputs()
 
     def get_numoutputs(self) -> int:
         """Return instance number of audio outputs."""
+        self._check_live()
         return self.ptr.getNumOutputs()
 
     def get_samplerate(self) -> int:
         """Return the sample rate currently used by the instance."""
+        self._check_live()
         return self.ptr.getSampleRate()
 
     def init(self, int sample_rate):
         """Global init, calls static class init and instance init."""
+        self._check_live()
         self.ptr.init(sample_rate)
 
     def instance_init(self, int sample_rate):
         """Init instance state."""
+        self._check_live()
         self.ptr.instanceInit(sample_rate)
 
     def instance_constants(self, int sample_rate):
         """Init instance constant state."""
+        self._check_live()
         self.ptr.instanceConstants(sample_rate)
 
     def instance_reset_user_interface(self):
         """Init default control parameters values."""
+        self._check_live()
         self.ptr.instanceResetUserInterface()
 
     def instance_clear(self):
         """Init instance state but keep the control parameter values."""
+        self._check_live()
         self.ptr.instanceClear()
 
     def clone(self) -> InterpreterDsp:
-        """Return a clone of the instance.
-
-        The clone is registered with the same factory as this instance so its
-        C++ pointer is freed on the factory's ordered teardown -- exactly like a
-        create_dsp_instance() result. Without this a clone (ptr_owner=False, and
-        tracked by no factory) would leak, since its __dealloc__ frees nothing.
-        """
-        cdef fi.interpreter_dsp* dsp = self.ptr.clone()
-        cdef InterpreterDsp instance = InterpreterDsp.from_ptr(dsp)
-        cdef InterpreterDspFactory factory
-        if self._factory_ref is not None:
-            factory = self._factory_ref()
-            if factory is not None:
-                instance._factory_ref = self._factory_ref
-                factory.instances.add(instance)
-        return instance
+        """Return a clone of the instance, owned like a create_dsp_instance() result."""
+        self._check_live()
+        return (<InterpreterDspFactory>self._factory)._track(self.ptr.clone())
 
     def build_user_interface(self, str sound_directory="", int sample_rate=-1):
         """Trigger the ui_interface parameter with instance specific calls
@@ -625,6 +647,7 @@ cdef class InterpreterDsp:
             sound_directory: Base directory for soundfile paths (default: current directory)
             sample_rate: Sample rate for resampling soundfiles (-1 for no resampling)
         """
+        self._check_live()
         # Clean up previous SoundUI if it exists
         if self.sound_ui:
             del self.sound_ui
@@ -647,6 +670,7 @@ cdef class InterpreterDsp:
         so this coexists with `build_user_interface`'s SoundUI. The captured
         zone pointers stay valid for the instance's lifetime.
         """
+        self._check_live()
         if self.api_ui is NULL:
             self.api_ui = new fg.APIUI()
             self.ptr.buildUserInterface(<fg.UI*>self.api_ui)
@@ -737,6 +761,7 @@ cdef class InterpreterDsp:
         This method updates the DSP state to be used by 'frame' or 'compute'.
         Note: This method will only be functional with the -ec (--external-control) option.
         """
+        self._check_live()
         self.ptr.control()
 
     def frame(self, float[::1] inputs not None, float[::1] outputs not None):
@@ -748,6 +773,7 @@ cdef class InterpreterDsp:
             
         Note: This method will only be functional with the -os (--one-sample) option.
         """
+        self._check_live()
         self.ptr.frame(&inputs[0], &outputs[0])
         
     def compute(self, int count, float[:, ::1] inputs not None, float[:, ::1] outputs not None):
@@ -758,6 +784,7 @@ cdef class InterpreterDsp:
             inputs: 2D input audio buffers as memoryview [channels, samples]
             outputs: 2D output audio buffers as memoryview [channels, samples]
         """
+        self._check_live()
         cdef float** input_ptrs = <float**>malloc(inputs.shape[0] * sizeof(float*))
         cdef float** output_ptrs = <float**>malloc(outputs.shape[0] * sizeof(float*))
 
@@ -786,6 +813,7 @@ cdef class InterpreterDsp:
             inputs: 2D input audio buffers as memoryview [channels, samples]
             outputs: 2D output audio buffers as memoryview [channels, samples]
         """
+        self._check_live()
         # Note: The interpreter backend doesn't currently support timestamped
         # scheduling - it delegates to the standard compute method.
         # The timestamp is accepted for API compatibility.
@@ -810,6 +838,7 @@ cdef class InterpreterDsp:
         Returns:
             dict: Dictionary of metadata key-value pairs (e.g., name, author, version, etc.)
         """
+        self._check_live()
         cdef MetaCollector collector = MetaCollector()
         self.ptr.metadata(<fg.Meta*>collector.ptr)
         return collector.get_metadata()

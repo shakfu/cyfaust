@@ -75,9 +75,9 @@ cdef extern from "faust/dsp/libfaust-signal.h":
 
     Interval getSigInterval(Signal s)
 
-    void setSigInterval(Signal s, Interval& inter)
+    void setSigInterval(Signal s, Interval& inter) except +
 
-    SType getSigNature(Signal s)
+    SType getSigNature(Signal s) except +
 
     tvec sigBranches(Signal s)
 
@@ -255,3 +255,15 @@ cdef extern from "faust/dsp/libfaust-signal.h":
     tvec simplifyToNormalForm2(tvec siglist)
 
     string createSourceFromSignals(const string& name_app, tvec osigs, const string& lang, int argc, const char* argv[], string& error_msg)
+
+
+# getSigInterval throws std::runtime_error on an unannotated signal. Cython's
+# `except +` needs a default-constructible return type, which Interval is not.
+cdef extern from *:
+    """
+    static Interval* cyfaust_getSigInterval(Signal s)
+    {
+        return new Interval(getSigInterval(s));
+    }
+    """
+    Interval* newSigInterval "cyfaust_getSigInterval"(Signal s) except +
