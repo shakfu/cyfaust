@@ -56,9 +56,13 @@ sudo apt install libtinfo-dev
 ### Windows
 
 - Python 3.10+
+
 - [Visual Studio Community Edition](https://visualstudio.microsoft.com/vs/community/) with C++ and Windows SDK
+
 - `git` and `cmake`
+
 - [uv](https://docs.astral.sh/uv/) package manager
+
 - GNU Make (via [Git for Windows](https://gitforwindows.org/) or [w64devkit](https://github.com/skeeto/w64devkit))
 
 ## Quick Start
@@ -139,8 +143,7 @@ make JACK=1 wheel       # enable JACK support on Linux/macOS
 
 ## LLVM Backend
 
-The LLVM backend (`cyfaust-llvm`) compiles Faust DSP to native machine code
-via LLVM JIT.
+The LLVM backend (`cyfaust-llvm`) compiles Faust DSP to native machine code via LLVM JIT.
 
 ### Building LLVM Wheels
 
@@ -168,9 +171,7 @@ if cyfaust.LLVM_BACKEND:
 
 ## Build Management Script
 
-`scripts/manage.py` provisions the native dependencies (libfaust, sndfile,
-samplerate, LLVM). Building cyfaust itself and the wheels is driven by the
-`Makefile` (via `uv` + scikit-build-core) — see the targets above.
+`scripts/manage.py` provisions the native dependencies (libfaust, sndfile, samplerate, LLVM). Building cyfaust itself and the wheels is driven by the `Makefile` (via `uv` + scikit-build-core) — see the targets above.
 
 ```bash
 python3 scripts/manage.py setup --deps       # install prerequisites

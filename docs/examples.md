@@ -200,8 +200,7 @@ with signal_context():
 
 ## Initialization Lifecycle
 
-The full DSP initialization sequence, for cases where you need fine-grained
-control:
+The full DSP initialization sequence, for cases where you need fine-grained control:
 
 ```python
 sample_rate = 44100

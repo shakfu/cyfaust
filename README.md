@@ -134,6 +134,7 @@ for t in threads: t.join()
 Limits:
 
 - Calls on one instance run one at a time.
+
 - Compilation runs one at a time across the process, because libfaust keeps one global compiler state. A box or signal context holds it until the context exits, so other threads' compiles wait.
 
 See the [Getting Started](https://shakfu.github.io/cyfaust/getting-started/) guide and [Examples](https://shakfu.github.io/cyfaust/examples/) for more usage patterns including the Box API, Signal API, buffer computation, and serialization.

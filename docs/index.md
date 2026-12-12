@@ -5,9 +5,13 @@ A minimal, modular, self-contained, cross-platform [Cython](https://github.com/c
 ## Features
 
 - **Dual Backends**: Interpreter (default, ~8 MB wheel) or LLVM JIT (~35-39 MB wheel, faster execution)
+
 - **Box API**: Fully wrapped with both functional and object-oriented interfaces
+
 - **Signal API**: Fully wrapped with both functional and object-oriented interfaces
+
 - **Platform Support**: macOS, Linux, and Windows
+
 - **Faust Version**: `2.95.5`
 
 ## Quick Example
