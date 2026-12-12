@@ -15,6 +15,8 @@ jobs:
         # build against an older glibc so the wheel installs on older systems.
         os: [macos-latest, ubuntu-22.04]
         py_version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    env:
+      UV_PYTHON: "${{ matrix.py_version }}"  # overrides the local-dev pin in .python-version
 
     steps:
 

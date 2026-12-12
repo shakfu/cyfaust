@@ -6,16 +6,16 @@
 
 ## Modules
 
-cyfaust provides Python bindings for the Faust DSP language through the following modules:
+cyfaust provides Python bindings for the Faust DSP language. Every name imports from `cyfaust`. The reference groups them by area:
 
-| Module | Description |
+| Area | Description |
 |--------|-------------|
-| [`cyfaust.interp`](interp.md) | Faust interpreter backend, DSP factory/instance creation, RtAudio driver |
+| [Interpreter](interp.md) | Faust interpreter backend, DSP factory/instance creation, RtAudio driver |
 | [LLVM Backend](llvm.md) | LLVM JIT backend (`LlvmDspFactory`/`LlvmDsp`), native codegen, IR/machine-code serialization |
-| [`cyfaust.box`](box.md) | Box API for functional signal composition |
-| [`cyfaust.signal`](signal.md) | Signal API for lower-level DSP composition |
-| [`cyfaust.common`](common.md) | Shared utilities (ParamArray, resource paths) |
-| [`cyfaust.player`](player.md) | Sound file player classes |
+| [Box API](box.md) | Box API for functional signal composition |
+| [Signal API](signal.md) | Signal API for lower-level DSP composition |
+| [Common Utilities](common.md) | Shared utilities (ParamArray, resource paths) |
+| [Sound File Players](player.md) | Sound file player classes |
 
 ## Design
 
@@ -31,7 +31,7 @@ Both interfaces produce identical results. The functional API mirrors the C API 
 The Box and Signal APIs require a compilation context. Use the provided context managers:
 
 ```python
-from cyfaust.box import box_context
+from cyfaust import box_context
 
 with box_context():
     # box operations here
@@ -39,7 +39,7 @@ with box_context():
 ```
 
 ```python
-from cyfaust.signal import signal_context
+from cyfaust import signal_context
 
 with signal_context():
     # signal operations here

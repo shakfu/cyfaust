@@ -4,23 +4,7 @@ cyfaust uses [scikit-build-core](https://scikit-build-core.readthedocs.io/) with
 
 ## Build Variants
 
-cyfaust has two build variants:
-
-**Dynamic** (default for development) -- links to `libfaust.dylib` / `libfaust.so` / `faust.dll`:
-
-```text
-cyfaust/
-    __init__.py
-    box.cpython-311-darwin.so
-    common.cpython-311-darwin.so
-    interp.cpython-311-darwin.so
-    signal.cpython-311-darwin.so
-    resources/
-        architecture/
-        libraries/
-```
-
-**Static** (for distribution) -- links `libfaust.a` / `libfaust.lib` into a single module:
+The build links `libfaust.a` / `libfaust.lib` statically into a single extension module. This is the variant published on PyPI, and every `make` target builds it by default:
 
 ```text
 cyfaust/
@@ -30,6 +14,8 @@ cyfaust/
         architecture/
         libraries/
 ```
+
+A dynamic variant links `libfaust` as a shared library and splits the API into submodules. It is an experimental development option; see [Dynamic Build](dev/dynamic-build.md).
 
 ## Backends
 
@@ -82,8 +68,8 @@ Clone and build:
 ```bash
 git clone https://github.com/shakfu/cyfaust.git
 cd cyfaust
-make        # builds libfaust + installs for development
-make test   # run tests
+make        # build libfaust, then install cyfaust into .venv
+make test   # build, then run tests
 ```
 
 This downloads Faust into the `build` directory, configures it for an interpreter build, builds it, and installs into `.gitignored` folders: `bin`, `lib`, `share`.
@@ -93,44 +79,37 @@ This downloads Faust into the `build` directory, configures it for an interprete
 ### Development
 
 ```bash
-make                   # dynamic interpreter build (default)
-make STATIC=1 build    # static interpreter build
-make build-llvm        # static LLVM build
-make test              # run tests (interpreter)
-make test-llvm         # run tests (LLVM)
+make build             # interpreter build (default)
+make build-llvm        # LLVM build
+make test              # build, then run tests (interpreter)
+make test-llvm         # build LLVM, then run tests
 ```
 
 ### Wheels
 
 ```bash
-make wheel             # build wheel (uses STATIC setting)
-make wheel-static      # static wheel (libfaust embedded)
-make wheel-dynamic     # dynamic wheel (libfaust bundled via delocate)
+make wheel             # wheel (takes the build options below)
 make wheel-llvm        # LLVM wheel (cyfaust-llvm package)
-make wheel-windows     # Windows one-shot (deps + wheel + delvewheel)
-make release           # static wheels for Python 3.10-3.14
+make release           # wheels for Python 3.10-3.14
 ```
 
 ### Direct uv/cmake Builds
 
 ```bash
-# Dynamic
+# Interpreter (pyproject.toml defaults to STATIC=ON)
 uv build --wheel
 
-# Static
-CMAKE_ARGS="-DSTATIC=ON" uv build --wheel
-
-# Static LLVM
+# LLVM
 CMAKE_ARGS="-DSTATIC=ON -DLLVM=ON" uv build --wheel
 ```
 
 ## Build Options
 
-Set via `make VAR=1`:
+Set via `make wheel VAR=1`. `make build` ignores them.
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `STATIC` | 0 | Build with static `libfaust` |
+| `STATIC` | 1 | Build with static `libfaust`; `0` builds the experimental dynamic variant |
 | `LLVM` | 0 | Build with LLVM backend (requires `STATIC=1`) |
 | `INCLUDE_SNDFILE` | 1 | Include sndfile support |
 
@@ -155,7 +134,7 @@ Set via `make VAR=1`:
 Example:
 
 ```bash
-make JACK=1 build       # enable JACK support on Linux/macOS
+make JACK=1 wheel       # enable JACK support on Linux/macOS
 ```
 
 ## LLVM Backend
@@ -210,9 +189,7 @@ python3 scripts/manage.py test               # run tests
 | Platform | Architecture | Status |
 |----------|-------------|--------|
 | macOS | arm64 (Apple Silicon) | Supported |
-| macOS | x86_64 (Intel) | Supported |
 | Linux | x86_64 | Supported |
-| Linux | aarch64 | Supported |
 | Windows | x86_64 | Supported |
 
 **LLVM backend (cyfaust-llvm):**
@@ -220,7 +197,7 @@ python3 scripts/manage.py test               # run tests
 | Platform | Architecture | Status |
 |----------|-------------|--------|
 | macOS | arm64 (Apple Silicon) | Supported |
-| macOS | x86_64 (Intel) | Supported |
 | Linux | x86_64 | Supported |
-| Linux | aarch64 | Supported |
-| Windows | x86_64 | Planned |
+| Windows | x86_64 | Not supported (prebuilt `libfaustwithllvm.lib` has an incompatible MSVC ABI) |
+
+macOS x86_64, Linux aarch64 and free-threaded CPython are not supported in this release.

@@ -2,7 +2,7 @@
 
 The cyfaust project provides a minimal, modular, self-contained, cross-platform [cython](https://github.com/cython/cython) wrapper of the [Faust](https://github.com/grame-cncm/faust) DSP language and the [RtAudio](https://github.com/thestk/rtaudio) cross-platform audio driver.
 
-- **Dual Backends**: Interpreter (default, ~8MB) or LLVM JIT (~33MB, faster execution)
+- **Dual Backends**: Interpreter (default, ~8 MB wheel) or LLVM JIT (~35-39 MB wheel, faster execution)
 
 - **Box API**: Fully wrapped with both functional and object-oriented interfaces
 
@@ -10,7 +10,7 @@ The cyfaust project provides a minimal, modular, self-contained, cross-platform 
 
 - **Platform Support**: macOS, Linux, and Windows
 
-- **Build Variants**: Dynamic (`libfaust.so|dylib`) and static (`libfaust.a|lib`)
+- **Threads**: `compute()` releases the GIL, so separate DSP instances run in parallel
 
 - **Faust Version**: `2.95.5`
 
@@ -30,25 +30,21 @@ To install with the LLVM JIT backend:
 pip install cyfaust-llvm
 ```
 
+Wheels are published for CPython 3.10-3.14 on the platforms listed in [Platform Support](#platform-support). Other platforms and free-threaded CPython are not supported in this release.
+
 ## Features
 
 - Python-oriented cross-platform implementation of the [Faust](https://faustdoc.grame.fr/manual/embedding/) DSP language
 
 - **Two backend options**:
 
-  - **Interpreter** (default): Compact ~8MB binary, good for development and most use cases
+  - **Interpreter** (default): compact ~8 MB wheel, good for development and most use cases
 
-  - **LLVM JIT**: ~33MB binary with native code compilation for maximum performance
+  - **LLVM JIT**: ~35-39 MB wheel with native code compilation for maximum performance
 
-- Provides the following submodules (in the default build):
+- Wraps the faust interpreter and the rtaudio audio driver, the [faust box api](https://faustdoc.grame.fr/tutorials/box-api/), the [faust signal api](https://faustdoc.grame.fr/tutorials/signal-api/), and faust's sound file players
 
-  - `cyfaust.interp`: wraps the faust interpreter and the rtaudio audio driver
-
-  - `cyfaust.box`: wraps the [faust box api](https://faustdoc.grame.fr/tutorials/box-api/)
-
-  - `cyfaust.signal`: wraps the [faust signal api](https://faustdoc.grame.fr/tutorials/signal-api/)
-
-  - `cyfaust.common`: common utilities and classes
+- Single extension module with statically linked `libfaust`: the whole API imports from `cyfaust`, e.g. `from cyfaust import create_dsp_factory_from_string`
 
 - Self-contained, minimal, and modular design
 
@@ -58,18 +54,18 @@ pip install cyfaust-llvm
 
 - Dual functional/OO design for box and signal APIs with minimal code duplication
 
-- Implements [Memoryviews](https://cython.readthedocs.io/en/latest/src/userguide/memoryviews.html) for read/write buffer using `numpy` or `array.array`
+- Implements [Memoryviews](https://cython.readthedocs.io/en/latest/src/userguide/memoryviews.html) for read/write buffer using `numpy` or `array.array`. `compute()` checks that the buffers cover every channel the DSP uses and hold `count` frames, and raises `ValueError` if not
 
 - Runtime UI parameter control: enumerate a DSP's controls and get/set their values by full path or label (`params()`, `get_param()`, `set_param()`)
 
-- Both dynamic and static build variants can be packaged as a self-contained python wheel
+- Packaged as a self-contained Python wheel
 
 - Command-line interface for common operations
 
 ## Quick Start
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string, RtAudioDriver
+from cyfaust import create_dsp_factory_from_string, RtAudioDriver
 import time
 
 # Define Faust DSP code
@@ -96,7 +92,7 @@ driver.stop()
 A DSP's UI controls (sliders, buttons, checkboxes, nentries, bargraphs) can be enumerated and driven at runtime:
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string
+from cyfaust import create_dsp_factory_from_string
 
 factory = create_dsp_factory_from_string(
     "gain", 'process = _ * hslider("gain", 1, 0, 2, 0.01);'
@@ -112,6 +108,33 @@ dsp.get_param("gain")        # 0.5
 ```
 
 Buttons, checkboxes, sliders, and nentries are settable inputs; bargraphs are read-only outputs (`set_param` on one raises `ValueError`, as do unknown or ambiguous keys).
+
+### Threads
+
+Separate DSP instances can render in parallel from Python threads. `compute()` releases the GIL, so 4 threads give about 3.5x the throughput of one.
+
+```python
+import threading
+import numpy as np
+from cyfaust import create_dsp_factory_from_string
+
+factory = create_dsp_factory_from_string("osc", 'import("stdfaust.lib"); process = os.osc(440);')
+
+def render(out):
+    dsp = factory.create_dsp_instance()
+    dsp.init(48000)
+    dsp.compute(out.shape[1], np.zeros((0, out.shape[1]), np.float32), out)
+
+outs = [np.zeros((1, 48000), np.float32) for _ in range(4)]
+threads = [threading.Thread(target=render, args=(o,)) for o in outs]
+for t in threads: t.start()
+for t in threads: t.join()
+```
+
+Limits:
+
+- Calls on one instance run one at a time.
+- Compilation runs one at a time across the process, because libfaust keeps one global compiler state. A box or signal context holds it until the context exits, so other threads' compiles wait.
 
 See the [Getting Started](https://shakfu.github.io/cyfaust/getting-started/) guide and [Examples](https://shakfu.github.io/cyfaust/examples/) for more usage patterns including the Box API, Signal API, buffer computation, and serialization.
 
@@ -155,26 +178,29 @@ See the full [CLI Reference](https://shakfu.github.io/cyfaust/cli/) for all opti
 ```bash
 git clone https://github.com/shakfu/cyfaust.git
 cd cyfaust
-make        # builds libfaust + installs for development
-make test   # run tests
+make        # build libfaust, then install cyfaust into .venv
+make test   # build, then run tests
 ```
 
 Common build targets:
 
 ```bash
-make                   # dynamic interpreter build (default)
-make STATIC=1 build    # static interpreter build
-make build-llvm        # static LLVM build
-make wheel             # build wheel
+make build             # interpreter build (default)
+make build-llvm        # LLVM build (downloads prebuilt libfaust with LLVM)
+make test              # build, then test
+make test-llvm         # build LLVM, then test
+make wheel             # build wheel (cyfaust)
 make wheel-llvm        # build LLVM wheel (cyfaust-llvm)
-make wheel-windows     # Windows one-shot (deps + wheel + delvewheel)
+make qa                # lint, typecheck (mypy, ty), format
 ```
 
-Build options (set via `make VAR=1`):
+All targets build the static variant, as published on PyPI. A dynamic build links `libfaust` as a shared library and splits the API into submodules. It is an experimental development option; see [Dynamic Build](docs/dev/dynamic-build.md).
+
+`make wheel` takes build options (set via `make wheel VAR=1`):
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `STATIC` | 0 | Build with static `libfaust` |
+| `STATIC` | 1 | Build with static `libfaust`; `0` builds the experimental dynamic variant |
 | `LLVM` | 0 | Build with LLVM backend (requires `STATIC=1`) |
 | `INCLUDE_SNDFILE` | 1 | Include sndfile support |
 | `ALSA` | 1 | ALSA audio (Linux) |
@@ -190,12 +216,9 @@ On Windows, use the provided build script:
 
 ```bash
 python scripts/build_windows.py              # static wheel (default)
-python scripts/build_windows.py --dynamic    # dynamic wheel (bundles faust.dll)
 python scripts/build_windows.py --clean      # clean first, then build
 python scripts/build_windows.py --test       # build + install + run tests
 ```
-
-If you have GNU Make installed, `make wheel-windows` also works for dynamic wheels.
 
 Prerequisites: Visual Studio 2022 (or MSVC Build Tools), Python 3.10+, [uv](https://docs.astral.sh/uv/), and CMake.
 
@@ -207,21 +230,17 @@ See the full [Building from Source](https://shakfu.github.io/cyfaust/building/) 
 
 | Platform | Architecture | Status |
 |----------|-------------|--------|
-| macOS | arm64 (Apple Silicon) | Supported |
-| macOS | x86_64 (Intel) | Supported |
-| Linux | x86_64 | Supported |
-| Linux | aarch64 | Supported |
-| Windows | x86_64 | Supported |
+| macOS | arm64 (Apple Silicon) | Wheel |
+| Linux | x86_64 | Wheel (glibc 2.28+) |
+| Windows | x86_64 | Wheel |
 
 **LLVM backend (cyfaust-llvm):**
 
 | Platform | Architecture | Status |
 |----------|-------------|--------|
-| macOS | arm64 (Apple Silicon) | Supported |
-| macOS | x86_64 (Intel) | Supported |
-| Linux | x86_64 | Supported |
-| Linux | aarch64 | Supported |
-| Windows | x86_64 | Planned |
+| macOS | arm64 (Apple Silicon) | Wheel |
+| Linux | x86_64 | Wheel (glibc 2.34+) |
+| Windows | x86_64 | Not supported (prebuilt `libfaustwithllvm.lib` has an incompatible MSVC ABI) |
 
 ## Prior Art of Faust + Python
 

@@ -7,7 +7,7 @@ Usage patterns beyond the basics covered in [Getting Started](getting-started.md
 ### Metadata
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string
+from cyfaust import create_dsp_factory_from_string
 
 code = '''
 declare name "TestSynth";
@@ -111,7 +111,7 @@ cloned.init(44100)
 ## Real-Time Audio
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_file, RtAudioDriver
+from cyfaust import create_dsp_factory_from_file, RtAudioDriver
 import time
 
 factory = create_dsp_factory_from_file("osc.dsp")
@@ -132,7 +132,7 @@ driver.stop()
 ### UI Widgets as Boxes
 
 ```python
-from cyfaust.box import (
+from cyfaust import (
     box_context, box_hslider, box_vslider, box_button,
     box_int, box_real, box_soundfile
 )
@@ -150,8 +150,8 @@ with box_context():
 ### Code Generation from Boxes
 
 ```python
-from cyfaust.box import box_context, box_wire, box_float, box_seq, box_par
-from cyfaust.interp import create_dsp_factory_from_boxes
+from cyfaust import box_context, box_wire, box_float, box_seq, box_par
+from cyfaust import create_dsp_factory_from_boxes
 
 with box_context():
     # input * 0.5
@@ -166,11 +166,11 @@ with box_context():
 ### Programmatic DSP Construction
 
 ```python
-from cyfaust.signal import (
+from cyfaust import (
     signal_context, SignalVector,
     sig_input, sig_real, sig_mul, sig_delay, sig_int
 )
-from cyfaust.interp import create_dsp_factory_from_signals
+from cyfaust import create_dsp_factory_from_signals
 
 with signal_context():
     input_sig = sig_input(0)
@@ -186,7 +186,7 @@ with signal_context():
 ### Cross-Compilation from Signals
 
 ```python
-from cyfaust.signal import signal_context, SignalVector, sig_input, sig_real, sig_mul
+from cyfaust import signal_context, SignalVector, sig_input, sig_real, sig_mul
 
 with signal_context():
     output = sig_mul(sig_input(0), sig_real(0.5))

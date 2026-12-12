@@ -4,7 +4,7 @@
 # The actual build is handled by scikit-build-core via pyproject.toml and CMakeLists.txt
 
 # Build options (set to 1 to enable)
-STATIC := 0
+STATIC := 1
 LLVM := 0
 INCLUDE_SNDFILE := 1
 
@@ -58,7 +58,8 @@ SNDFILE_DEPS := $(if $(filter 1,$(INCLUDE_SNDFILE)),$(LIBSAMPLERATE) $(LIBSNDFIL
 .PHONY: all sync faust faustwithllvm samplerate sndfile build rebuild test wheel sdist \
         generate-static release verify-sync verify-generated pytest clean distclean reset help \
         wheel-static wheel-dynamic wheel-windows wheel-llvm wheel-repair wheel-check \
-        publish publish-test build-llvm test-llvm build-static test-static test-ft \
+        publish publish-test build-llvm test-llvm build-static test-static \
+        build-dynamic test-dynamic test-ft \
         docs docs-serve docs-deploy docs-diagram docs-clean \
         typecheck lint format qa
 
@@ -96,13 +97,13 @@ sndfile: $(LIBSAMPLERATE) $(LIBSNDFILE)
 # Build commands (via uv + scikit-build-core)
 # ----------------------------------------------------------------------------
 
-# Sync environment (initial setup, uses dynamic build for development)
-sync: faust $(SNDFILE_DEPS)
-	CMAKE_ARGS="-DSTATIC=OFF" uv sync
+# Sync environment (initial setup). Static, the variant published as wheels.
+sync: faust generate-static $(SNDFILE_DEPS)
+	CMAKE_ARGS="-DSTATIC=ON" uv sync
 
-# Build/rebuild the extension after code changes (dynamic for development)
-build: faust $(SNDFILE_DEPS)
-	CMAKE_ARGS="-DSTATIC=OFF" uv sync --reinstall-package cyfaust
+# Build/rebuild the extension after code changes (static)
+build: faust generate-static $(SNDFILE_DEPS)
+	CMAKE_ARGS="-DSTATIC=ON" uv sync --reinstall-package cyfaust
 
 # Alias for build
 rebuild: build
@@ -112,8 +113,17 @@ test: build verify-sync verify-generated
 	uv run pytest tests/ -v
 	@rm -f DumpCode-*.txt DumpMem-*.txt
 
-# Build wheel (uses Makefile's STATIC setting, default dynamic)
-wheel: faust
+# Experimental dynamic build (shared libfaust, split submodules).
+# See docs/dev/dynamic-build.md.
+build-dynamic: faust $(SNDFILE_DEPS)
+	CMAKE_ARGS="-DSTATIC=OFF" uv sync --reinstall-package cyfaust
+
+test-dynamic: build-dynamic verify-sync verify-generated
+	uv run --no-sync pytest tests/ -v
+	@rm -f DumpCode-*.txt DumpMem-*.txt
+
+# Build wheel (uses Makefile's STATIC setting, default static)
+wheel: faust generate-static
 	uv build --wheel
 
 # Build source distribution
@@ -148,15 +158,9 @@ test-llvm: build-llvm
 	uv run pytest tests/ -v
 	@rm -f DumpCode-*.txt DumpMem-*.txt
 
-# Build the static variant (statically linked, no external dylib) for development
-build-static: faust generate-static
-	CMAKE_ARGS="-DSTATIC=ON" uv sync --reinstall-package cyfaust
-
-# Test the static build. The default 'test' target only exercises the dynamic
-# variant, so run this to actually execute the compiled static (monolithic) build.
-test-static: build-static
-	uv run pytest tests/ -v
-	@rm -f DumpCode-*.txt DumpMem-*.txt
+# Aliases kept for existing scripts: build and test are static now
+build-static: build
+test-static: test
 
 # Build and test on free-threaded CPython, in its own env so .venv keeps the
 # GIL build. -W error::RuntimeWarning fails if a module turns the GIL back on.
@@ -272,7 +276,7 @@ docs-clean:
 # ----------------------------------------------------------------------------
 
 typecheck:
-	uv run mypy src/
+	uv run mypy src/ && uvx ty check src/
 
 lint:
 	@uv run ruff check --fix src/ tests/
@@ -319,8 +323,9 @@ help:
 	@echo ""
 	@echo "Build targets:"
 	@echo "  all          - Build/rebuild the extension (default)"
-	@echo "  sync         - Sync environment (initial setup)"
-	@echo "  build        - Rebuild extension after code changes"
+	@echo "  sync         - Sync environment (initial setup, static)"
+	@echo "  build        - Rebuild extension after code changes (static)"
+	@echo "  build-dynamic- Experimental dynamic build (docs/dev/dynamic-build.md)"
 	@echo "  rebuild      - Alias for build"
 	@echo "  build-llvm   - Build with LLVM backend (static, ~71MB)"
 	@echo "  wheel        - Build wheel (uses STATIC setting)"
@@ -333,7 +338,8 @@ help:
 	@echo "  release      - Build static wheels for all Python versions"
 	@echo ""
 	@echo "Test targets:"
-	@echo "  test        - Run tests (interpreter build)"
+	@echo "  test        - Run tests (static interpreter build)"
+	@echo "  test-dynamic- Run tests (experimental dynamic build)"
 	@echo "  test-llvm   - Run tests (LLVM build)"
 	@echo "  test-ft     - Run tests on free-threaded Python (FT_PYTHON=3.15t, env .venv-ft)"
 	@echo "  pytest      - Run pytest directly"
@@ -356,7 +362,7 @@ help:
 	@echo "  reset       - Full reset including dependencies"
 	@echo ""
 	@echo "Build options (set via make VAR=1):"
-	@echo "  STATIC=1          - Build with static libfaust"
+	@echo "  STATIC=0          - Build with dynamic libfaust (experimental)"
 	@echo "  LLVM=1            - Build with LLVM backend (requires STATIC=1)"
 	@echo "  INCLUDE_SNDFILE=1 - Include sndfile support (default)"
 	@echo "  ALSA=1            - Enable ALSA (Linux, default)"

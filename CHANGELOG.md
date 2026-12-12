@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ### Added
 
-- Free-threaded CPython support, tested on 3.14t and 3.15t. The interpreter builds, dynamic and static, declare that they run without the GIL, so importing cyfaust no longer turns it back on. On those builds cyfaust calls `startMTDSPFactories()` at import, since libfaust locks its factory table only in that mode, and calls on one `InterpreterDsp` run one at a time. The LLVM build does not declare support until `LlvmDsp` gets the `InterpreterDsp` lifetime fixes. Building now requires Cython 3.1+.
+- Experimental free-threaded CPython support in source builds, tested on 3.14t and 3.15t. No free-threaded wheels are published. The interpreter builds, dynamic and static, declare that they run without the GIL, so importing cyfaust no longer turns it back on. On those builds cyfaust calls `startMTDSPFactories()` at import, since libfaust locks its factory table only in that mode, and calls on one `InterpreterDsp` run one at a time. The LLVM build does not declare support until `LlvmDsp` gets the `InterpreterDsp` lifetime fixes. Building now requires Cython 3.1+.
 
 - `Signal.get_interval()`, `Signal.set_interval()` and `Signal.get_nature()`. They need a type-annotated signal, e.g. the result of `simplify_to_normal_form()`. On a raw tree they raise `RuntimeError`. Before, libfaust's assertion threw a C++ exception through a declaration without `except +`, and the process aborted.
 
@@ -36,9 +36,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 - `RtAudioDriver.set_dsp()` keeps the instance alive while the driver holds it.
 
+- `make build`, `make test` and `make wheel` now build the static variant, the one published as wheels. Before, they built the dynamic variant, so the default test run skipped what ships. The dynamic build is now experimental, via `make build-dynamic` and `make test-dynamic` (see `docs/dev/dynamic-build.md`). `cyfaust-test.yml` defaults to static and `cyfaust-wheel-all.yml` tests static.
+
 - Upgraded the dev dependency `nh3` to 0.3.8 in `uv.lock`. Version 0.3.2 had no free-threaded 3.15 wheel, and its source build fails under PyO3 0.27.
 
 ### Fixed
+
+- `create_dsp_factory_from_file()` with a missing file and `get_dsp_factory_from_sha_key()` with an unknown key return `None`, as other failed constructors do. Before, libfaust returned NULL without an error message, and cyfaust wrapped the NULL pointer. Using the factory then crashed. A missing file now prints an error, since libfaust prints none.
 
 - `InterpreterDsp.compute()`, `compute_timestamped()`, `frame()` and `LlvmDsp.compute()` raise `ValueError` when a buffer has fewer channels than the DSP uses, or a used channel holds fewer than `count` frames. Before, the DSP read and wrote past the buffer. Extra channels and frames are still allowed. `count=0` and empty buffers for a DSP with no channels on that side now work, instead of raising `IndexError`.
 

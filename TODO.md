@@ -14,6 +14,8 @@
 
 - [ ] Add additional Python debug/validation checks
 
+- [ ] Raise on failed factory creation instead of printing the error and returning `None` (`from_string`, `from_file`, `from_boxes`, `from_signals`, `from_bitcode*`, `from_sha_key`, and the LLVM `from_*`). A caller who skips the `None` check gets an `AttributeError` far from the cause. Raise `RuntimeError` with libfaust's message, or `FileNotFoundError` for a missing file. This breaks code that checks for `None`, so it needs a CHANGELOG note, `.pyi` updates, and changes to the tests that assert `is None`.
+
 ### cyfaust.box
 
 - [ ] Add thin wrapper classes around `Box` for specific box types

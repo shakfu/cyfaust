@@ -7,11 +7,11 @@ on:
       variant:
         type: choice
         description: Please select a build variant
-        default: dynamic
+        default: static
         required: true
         options:
-          - dynamic
           - static
+          - dynamic
       py_version:
         type: choice
         description: Please select a python version
@@ -133,10 +133,6 @@ jobs:
 
     - name: Test cyfaust
       run: uv run pytest -vv tests
-
-    - name: Build wheel (dynamic)
-      if: github.event.inputs.variant == 'dynamic'
-      run: uv build --wheel
 
     - name: Build wheel (static)
       if: github.event.inputs.variant == 'static'

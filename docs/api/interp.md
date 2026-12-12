@@ -1,4 +1,4 @@
-# cyfaust.interp
+# Interpreter
 
 The interpreter module provides the core Faust DSP compilation and audio playback functionality.
 
@@ -9,7 +9,7 @@ The interpreter module provides the core Faust DSP compilation and audio playbac
 Factory class for creating DSP instances from Faust code.
 
 ```python
-from cyfaust.interp import InterpreterDspFactory
+from cyfaust import InterpreterDspFactory
 ```
 
 #### Static Factory Methods
@@ -47,7 +47,7 @@ All factory methods accept optional `*args` for Faust compiler options (e.g., `"
 #### Example
 
 ```python
-from cyfaust.interp import InterpreterDspFactory
+from cyfaust import InterpreterDspFactory
 
 # From string
 factory = InterpreterDspFactory.from_string("osc",
@@ -135,7 +135,7 @@ ambiguous keys. The identical API is available on the LLVM backend's `LlvmDsp`.
 Real-time audio driver using the RtAudio cross-platform library.
 
 ```python
-from cyfaust.interp import RtAudioDriver
+from cyfaust import RtAudioDriver
 ```
 
 #### Constructor
@@ -168,7 +168,7 @@ RtAudioDriver(srate: int, bsize: int)
 #### Example
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string, RtAudioDriver
+from cyfaust import create_dsp_factory_from_string, RtAudioDriver
 import time
 
 factory = create_dsp_factory_from_string("osc",

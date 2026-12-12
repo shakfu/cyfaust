@@ -304,6 +304,8 @@ cdef class LlvmDspFactory:
             print(error_msg.decode())
             return None
         if factory.ptr == NULL:
+            # libfaust reports no error for a missing file
+            print(f"ERROR : could not create DSP factory from '{filepath}'")
             return None
         return factory
 

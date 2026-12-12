@@ -1,4 +1,4 @@
-# cyfaust.signal
+# Signal API
 
 The Signal API provides lower-level DSP composition using Faust's signal algebra. All signal operations must be performed within a `signal_context`.
 
@@ -7,7 +7,7 @@ The Signal API provides lower-level DSP composition using Faust's signal algebra
 ### signal_context
 
 ```python
-from cyfaust.signal import signal_context
+from cyfaust import signal_context
 
 with signal_context():
     # all signal operations here
@@ -25,7 +25,7 @@ Creates and destroys the Faust library context required for signal operations.
 Faust Signal expression wrapper.
 
 ```python
-from cyfaust.signal import Signal
+from cyfaust import Signal
 ```
 
 #### Static Factory Methods
@@ -135,7 +135,7 @@ Supports iteration via `for sig in signal_vector`.
 Signal interval wrapper with low, high, and LSB bounds.
 
 ```python
-from cyfaust.signal import Interval
+from cyfaust import Interval
 
 ival = Interval(lo=0.0, hi=1.0, lsb=0)
 ```

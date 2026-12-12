@@ -1,7 +1,7 @@
 # LLVM Backend
 
 The LLVM backend compiles Faust DSP to **native machine code** via the LLVM
-JIT, in contrast to the [`cyfaust.interp`](interp.md) bytecode interpreter. It
+JIT, in contrast to the [interpreter backend](interp.md). It
 provides `LlvmDspFactory`, `LlvmDsp`, and `LlvmRtAudioDriver`, mirroring the
 interpreter classes with the same method names, plus factory serialization to
 LLVM IR, machine code, and object files.

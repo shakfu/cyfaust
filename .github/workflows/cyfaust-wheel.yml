@@ -42,6 +42,8 @@ run-name: cyfaust-wheel-${{ github.event.inputs.os }}-${{ github.event.inputs.py
 jobs:
   build:
     runs-on: ${{ github.event.inputs.os }}
+    env:
+      UV_PYTHON: "${{ github.event.inputs.py_version }}"  # overrides the local-dev pin in .python-version
 
     steps:
 

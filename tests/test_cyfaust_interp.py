@@ -198,6 +198,17 @@ def test_get_dsp_factory_from_sha_key():
     assert f2
 
 
+def test_unknown_sha_key_returns_none():
+    # libfaust returns NULL; a wrapper around it would raise on first use
+    assert get_dsp_factory_from_sha_key("0" * 40) is None
+
+
+def test_missing_file_returns_none(tmp_path, capsys):
+    # libfaust returns NULL with an empty error message for a missing file
+    assert create_dsp_factory_from_file(str(tmp_path / "missing.dsp")) is None
+    assert "missing.dsp" in capsys.readouterr().out
+
+
 def test_interp_warning_message():
     print_entry("test_interp_warning_message")
 

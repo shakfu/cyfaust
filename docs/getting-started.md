@@ -19,7 +19,7 @@ pip install cyfaust-llvm
 ### Creating a DSP from a String
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string, RtAudioDriver
+from cyfaust import create_dsp_factory_from_string, RtAudioDriver
 import time
 
 # Define Faust DSP code
@@ -44,7 +44,7 @@ driver.stop()
 ### Creating a DSP from a File
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_file, RtAudioDriver
+from cyfaust import create_dsp_factory_from_file, RtAudioDriver
 
 factory = create_dsp_factory_from_file("synth.dsp")
 dsp = factory.create_dsp_instance()
@@ -56,8 +56,8 @@ dsp.init(48000)
 The Box API allows programmatic construction of Faust circuits:
 
 ```python
-from cyfaust.box import box_context, box_int, box_float, box_wire, box_seq, box_par
-from cyfaust.interp import create_dsp_factory_from_boxes
+from cyfaust import box_context, box_int, box_float, box_wire, box_seq, box_par
+from cyfaust import create_dsp_factory_from_boxes
 
 with box_context():
     # Create a simple gain effect: input * 0.5
@@ -72,8 +72,8 @@ with box_context():
 The Signal API provides lower-level DSP construction:
 
 ```python
-from cyfaust.signal import signal_context, sig_input, sig_real, sig_mul, SignalVector
-from cyfaust.interp import create_dsp_factory_from_signals
+from cyfaust import signal_context, sig_input, sig_real, sig_mul, SignalVector
+from cyfaust import create_dsp_factory_from_signals
 
 with signal_context():
     # Create a gain effect: input(0) * 0.5
@@ -90,7 +90,7 @@ with signal_context():
 
 ```python
 import numpy as np
-from cyfaust.interp import create_dsp_factory_from_string
+from cyfaust import create_dsp_factory_from_string
 
 factory = create_dsp_factory_from_string("osc",
     "import(\"stdfaust.lib\"); process = os.osc(440);")
@@ -111,7 +111,7 @@ dsp.compute(n_frames, inputs, outputs)
 DSP factories can be serialized to bitcode for faster reloading:
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string, read_dsp_factory_from_bitcode
+from cyfaust import create_dsp_factory_from_string, read_dsp_factory_from_bitcode_file
 
 # Save
 factory = create_dsp_factory_from_string("osc",

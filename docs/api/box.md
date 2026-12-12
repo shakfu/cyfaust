@@ -1,4 +1,4 @@
-# cyfaust.box
+# Box API
 
 The Box API provides functional signal composition using Faust's box algebra. All box operations must be performed within a `box_context`.
 
@@ -7,7 +7,7 @@ The Box API provides functional signal composition using Faust's box algebra. Al
 ### box_context
 
 ```python
-from cyfaust.box import box_context
+from cyfaust import box_context
 
 with box_context():
     # all box operations here
@@ -25,7 +25,7 @@ Creates and destroys the Faust library context required for box operations.
 Faust Box expression wrapper. Supports both functional and object-oriented creation.
 
 ```python
-from cyfaust.box import Box
+from cyfaust import Box
 ```
 
 #### Constructor

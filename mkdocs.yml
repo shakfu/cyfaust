@@ -46,15 +46,16 @@ nav:
   - Examples: examples.md
   - API Reference:
     - Overview: api/index.md
-    - cyfaust.interp: api/interp.md
+    - Interpreter: api/interp.md
     - LLVM Backend: api/llvm.md
-    - cyfaust.box: api/box.md
-    - cyfaust.signal: api/signal.md
-    - cyfaust.common: api/common.md
-    - cyfaust.player: api/player.md
+    - Box API: api/box.md
+    - Signal API: api/signal.md
+    - Common Utilities: api/common.md
+    - Sound File Players: api/player.md
   - CLI: cli.md
   - Building from Source: building.md
   - Developer Notes:
+    - Dynamic Build: dev/dynamic-build.md
     - Resource Cleanup: dev/cleaning-up.md
     - Box API Design: dev/cyfaust_block_api.md
     - Soundfile API: dev/soundfile.md

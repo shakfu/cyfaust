@@ -25,6 +25,8 @@ jobs:
     strategy:
       matrix:
         os: [macos-latest, ubuntu-latest]  # windows-latest disabled until sndfile support added
+    env:
+      UV_PYTHON: "${{ github.event.inputs.py_version }}"  # overrides the local-dev pin in .python-version
 
     steps:
 
@@ -77,9 +79,9 @@ jobs:
       if: steps.cache-libfaust.outputs.cache-hit != 'true'
       run: python3 scripts/manage.py setup --faust
 
-    - name: Build and test (dynamic)
+    - name: Build and test (static)
       env:
-        CMAKE_ARGS: "-DSTATIC=OFF"
+        CMAKE_ARGS: "-DSTATIC=ON"
       run: |
         uv sync
         uv run pytest -vv tests

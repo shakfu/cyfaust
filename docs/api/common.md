@@ -1,4 +1,4 @@
-# cyfaust.common
+# Common Utilities
 
 Shared utilities and classes used across cyfaust modules.
 
@@ -40,7 +40,7 @@ Supports iteration via `for param in param_array`.
 #### Example
 
 ```python
-from cyfaust.common import ParamArray
+from cyfaust import ParamArray
 
 params = ParamArray(("-vec", "-vs", "512"))
 params.dump()

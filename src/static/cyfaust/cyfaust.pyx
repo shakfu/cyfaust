@@ -569,6 +569,8 @@ cdef class InterpreterDspFactory:
             factory.ptr_owner = True
             factory.ptr = <fi.interpreter_dsp_factory*>fi.getInterpreterDSPFactoryFromSHAKey(
                 sha_key.encode())
+        if factory.ptr == NULL:
+            return None
         return factory
 
     @staticmethod
@@ -590,6 +592,10 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
+        if factory.ptr == NULL:
+            # libfaust reports no error for a missing file
+            print(f"ERROR : could not create DSP factory from '{filepath}'")
+            return None
         return factory
 
     @staticmethod
@@ -612,6 +618,8 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
+        if factory.ptr == NULL:
+            return None
         return factory
     
     @staticmethod
@@ -634,6 +642,8 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
+        if factory.ptr == NULL:
+            return None
         return factory
 
     @staticmethod
@@ -652,6 +662,8 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
+        if factory.ptr == NULL:
+            return None
         return factory
 
     @staticmethod
@@ -674,7 +686,8 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
-        assert factory.ptr, "factory.ptr is NULL (should not be)"
+        if factory.ptr == NULL:
+            return None
         return factory
 
     @staticmethod
@@ -704,7 +717,8 @@ cdef class InterpreterDspFactory:
         if not error_msg.empty():
             print(error_msg.decode())
             return
-        assert factory.ptr, "factory pointer is NULL (should not be)"
+        if factory.ptr == NULL:
+            return None
         return factory
 
 

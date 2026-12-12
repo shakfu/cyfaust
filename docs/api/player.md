@@ -1,4 +1,4 @@
-# cyfaust.player
+# Sound File Players
 
 Sound file player classes for audio playback using RtAudio.
 
@@ -9,7 +9,7 @@ Sound file player classes for audio playback using RtAudio.
 Base class for Faust sound players.
 
 ```python
-from cyfaust.player import SoundBasePlayer
+from cyfaust import SoundBasePlayer
 
 player = SoundBasePlayer("audio.wav")
 ```
@@ -47,7 +47,7 @@ SoundBasePlayer(filename: str)
 Memory-based sound player that loads the entire file into memory. Subclass of `SoundBasePlayer`.
 
 ```python
-from cyfaust.player import SoundMemoryPlayer, create_memory_player
+from cyfaust import SoundMemoryPlayer, create_memory_player
 
 player = SoundMemoryPlayer("audio.wav")
 # or
@@ -61,7 +61,7 @@ player = create_memory_player("audio.wav")
 Direct-to-disk sound player that streams from file. Subclass of `SoundBasePlayer`.
 
 ```python
-from cyfaust.player import SoundDtdPlayer, create_dtd_player
+from cyfaust import SoundDtdPlayer, create_dtd_player
 
 player = SoundDtdPlayer("audio.wav")
 # or
@@ -75,7 +75,7 @@ player = create_dtd_player("audio.wav")
 Manager for sound player position control via GUI.
 
 ```python
-from cyfaust.player import SoundPositionManager, create_position_manager
+from cyfaust import SoundPositionManager, create_position_manager
 
 manager = create_position_manager()
 manager.add_dsp(player)

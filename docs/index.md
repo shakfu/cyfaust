@@ -4,17 +4,16 @@ A minimal, modular, self-contained, cross-platform [Cython](https://github.com/c
 
 ## Features
 
-- **Dual Backends**: Interpreter (default, ~8MB) or LLVM JIT (~71MB, faster execution)
+- **Dual Backends**: Interpreter (default, ~8 MB wheel) or LLVM JIT (~35-39 MB wheel, faster execution)
 - **Box API**: Fully wrapped with both functional and object-oriented interfaces
 - **Signal API**: Fully wrapped with both functional and object-oriented interfaces
 - **Platform Support**: macOS, Linux, and Windows
-- **Build Variants**: Dynamic (`libfaust.so|dylib`) and static (`libfaust.a|lib`)
 - **Faust Version**: `2.95.5`
 
 ## Quick Example
 
 ```python
-from cyfaust.interp import create_dsp_factory_from_string, RtAudioDriver
+from cyfaust import create_dsp_factory_from_string, RtAudioDriver
 import time
 
 # Create a DSP factory from Faust code
@@ -33,12 +32,14 @@ time.sleep(2)
 driver.stop()
 ```
 
-## Modules
+## API
 
-| Module | Description |
+Every name imports from `cyfaust`. The reference groups them by area:
+
+| Area | Description |
 |--------|-------------|
-| [`cyfaust.interp`](api/interp.md) | Faust interpreter backend, DSP factory creation, and RtAudio driver |
-| [`cyfaust.box`](api/box.md) | Faust Box API for functional signal composition |
-| [`cyfaust.signal`](api/signal.md) | Faust Signal API for lower-level DSP composition |
-| [`cyfaust.common`](api/common.md) | Shared utilities and classes |
-| [`cyfaust.player`](api/player.md) | Sound file player classes using RtAudio |
+| [Interpreter](api/interp.md) | Faust interpreter backend, DSP factory creation, and RtAudio driver |
+| [Box API](api/box.md) | Faust Box API for functional signal composition |
+| [Signal API](api/signal.md) | Faust Signal API for lower-level DSP composition |
+| [Common Utilities](api/common.md) | Shared utilities and classes |
+| [Sound File Players](api/player.md) | Sound file player classes using RtAudio |
