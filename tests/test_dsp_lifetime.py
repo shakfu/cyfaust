@@ -37,8 +37,7 @@ CALLS = {
     "frame": "d.frame(np.zeros(1, np.float32), np.zeros(1, np.float32))",
     "compute": "d.compute(4, np.zeros((1, 4), np.float32), np.zeros((1, 4), np.float32))",
     "compute_timestamped": (
-        "d.compute_timestamped(0.0, 4, np.zeros((1, 4), np.float32), "
-        "np.zeros((1, 4), np.float32))"
+        "d.compute_timestamped(0.0, 4, np.zeros((1, 4), np.float32), np.zeros((1, 4), np.float32))"
     ),
     "metadata": "d.metadata()",
 }
@@ -53,9 +52,7 @@ def _run(killer: str, call: str) -> subprocess.CompletedProcess:
         "except ImportError:\n"
         "    from cyfaust.cyfaust import create_dsp_factory_from_string, delete_all_dsp_factories\n"
         f"f = create_dsp_factory_from_string('lt', {DSP!r}, '-I', {LIBS!r})\n"
-        "d = f.create_dsp_instance(); d.init(44100); d.params()\n"
-        + killer
-        + "try:\n"
+        "d = f.create_dsp_instance(); d.init(44100); d.params()\n" + killer + "try:\n"
         f"    {call}\n"
         "except RuntimeError as e:\n"
         "    assert 'deleted' in str(e), e\n"

@@ -34,9 +34,7 @@ from testutils import print_entry
 # replaced by a skip marker when that backend was not compiled in.
 _BACKENDS = [pytest.param(create_dsp_factory_from_string, id="interp")]
 if llvm_create_dsp_factory_from_string is not None:
-    _BACKENDS.append(
-        pytest.param(llvm_create_dsp_factory_from_string, id="llvm")
-    )
+    _BACKENDS.append(pytest.param(llvm_create_dsp_factory_from_string, id="llvm"))
 else:
     _BACKENDS.append(
         pytest.param(
@@ -72,9 +70,7 @@ def make_dsp(request):
 class TestParamEnumeration:
     def test_params_metadata_matches_declaration(self, make_dsp):
         print_entry("test_params_metadata_matches_declaration")
-        factory, dsp = make_dsp(
-            "p_meta", 'process = _ * hslider("gain", 1, 0, 2, 0.01);'
-        )
+        factory, dsp = make_dsp("p_meta", 'process = _ * hslider("gain", 1, 0, 2, 0.01);')
         params = dsp.params()
         assert len(params) == 1
         p = params[0]
@@ -111,9 +107,7 @@ class TestParamEnumeration:
 class TestGetSetParam:
     def test_get_and_set_by_label_and_path(self, make_dsp):
         print_entry("test_get_and_set_by_label_and_path")
-        factory, dsp = make_dsp(
-            "p_gs", 'process = _ * hslider("gain", 1, 0, 2, 0.01);'
-        )
+        factory, dsp = make_dsp("p_gs", 'process = _ * hslider("gain", 1, 0, 2, 0.01);')
         assert dsp.get_param("gain") == pytest.approx(1.0)  # init
         assert dsp.get_param("/p_gs/gain") == pytest.approx(1.0)
 
@@ -125,9 +119,7 @@ class TestGetSetParam:
 
     def test_set_param_affects_compute(self, make_dsp):
         print_entry("test_set_param_affects_compute")
-        factory, dsp = make_dsp(
-            "p_compute", 'process = _ * hslider("gain", 1, 0, 2, 0.01);'
-        )
+        factory, dsp = make_dsp("p_compute", 'process = _ * hslider("gain", 1, 0, 2, 0.01);')
         dsp.set_param("gain", 0.5)
         x = np.ones((1, 8), dtype="float32")
         y = np.zeros((1, 8), dtype="float32")
@@ -136,9 +128,7 @@ class TestGetSetParam:
 
     def test_unknown_key_raises(self, make_dsp):
         print_entry("test_unknown_key_raises")
-        factory, dsp = make_dsp(
-            "p_unknown", 'process = _ * hslider("gain", 1, 0, 2, 0.01);'
-        )
+        factory, dsp = make_dsp("p_unknown", 'process = _ * hslider("gain", 1, 0, 2, 0.01);')
         with pytest.raises(ValueError):
             dsp.get_param("nope")
         with pytest.raises(ValueError):
@@ -163,9 +153,7 @@ class TestGetSetParam:
 class TestBargraphOutputs:
     def test_bargraph_is_readonly_output(self, make_dsp):
         print_entry("test_bargraph_is_readonly_output")
-        factory, dsp = make_dsp(
-            "p_bar", 'process = _ <: attach(_, hbargraph("meter", 0, 1));'
-        )
+        factory, dsp = make_dsp("p_bar", 'process = _ <: attach(_, hbargraph("meter", 0, 1));')
         meter = next(p for p in dsp.params() if p.label == "meter")
         assert meter.kind == "hbargraph"
         assert meter.is_input is False
@@ -175,9 +163,7 @@ class TestBargraphOutputs:
 
     def test_bargraph_reflects_last_compute(self, make_dsp):
         print_entry("test_bargraph_reflects_last_compute")
-        factory, dsp = make_dsp(
-            "p_bar2", 'process = _ <: attach(_, hbargraph("meter", 0, 1));'
-        )
+        factory, dsp = make_dsp("p_bar2", 'process = _ <: attach(_, hbargraph("meter", 0, 1));')
         x = np.full((1, 16), 0.7, dtype="float32")
         y = np.zeros((1, 16), dtype="float32")
         dsp.compute(16, x, y)

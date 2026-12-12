@@ -66,7 +66,7 @@ def get_cyfaust_imports():
             "read_dsp_factory_from_bitcode_file": read_dsp_factory_from_bitcode_file,
         }
     except ImportError:
-        from cyfaust.cyfaust import (  # type: ignore[import-untyped]
+        from cyfaust.cyfaust import (  # type: ignore[import-untyped]  # ty: ignore[import-not-found]
             get_version,
             create_dsp_factory_from_file,
             create_dsp_factory_from_string,

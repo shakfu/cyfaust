@@ -32,7 +32,6 @@ def read_dsp_factory_from_bitcode(
 def read_dsp_factory_from_bitcode_file(
     bitcode_path: str,
 ) -> InterpreterDspFactory | None: ...
-
 def get_audio_device_count() -> int: ...
 
 class RtAudioDriver:

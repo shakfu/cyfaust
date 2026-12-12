@@ -1,6 +1,6 @@
 [project]
 name = "cyfaust"
-version = "0.2.1"
+version = "0.3.0"
 description = "A Cython wrapper of the Faust interpreter and signal processing library with RtAudio support."
 readme = "README.md"
 license = "MIT"
@@ -155,6 +155,10 @@ select = ["E", "F", "W"]
 "tests/*" = ["F401", "F841", "F821", "E402", "E501", "W191", "W291", "W293"]
 
 [tool.mypy]
+exclude = ["src/static"]
+
+# src/static imports the compiled amalgamation, which exists only after a static build.
+[tool.ty.src]
 exclude = ["src/static"]
 
 [tool.pytest.ini_options]

@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ---
 
-## [Unreleased]
+## [0.3.0]
 
 ### Added
 
@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - `Signal.get_interval()`, `Signal.set_interval()` and `Signal.get_nature()`. They need a type-annotated signal, e.g. the result of `simplify_to_normal_form()`. On a raw tree they raise `RuntimeError`. Before, libfaust's assertion threw a C++ exception through a declaration without `except +`, and the process aborted.
 
 ### Changed
+
+- `InterpreterDsp.compute()`, `compute_timestamped()` and `frame()` release the GIL, so separate instances run in parallel on GIL builds too: 3.5x throughput on 4 threads, same as the free-threaded build. Each instance now has its own mutex in every build, held for the whole of each method. Critical sections do not hold while the GIL is released, so they would let `delete()` free an instance during `compute`.
 
 - Built against Faust 2.95.5 (was 2.88.0). Audio inputs now have an unbounded interval, not [-1, 1], so `get_interval()` on a signal derived from `sig_input` reports `(-inf, inf)`. Upstream made this change so constant folding cannot remove a limiter that depends on the input range.
 
@@ -37,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - Upgraded the dev dependency `nh3` to 0.3.8 in `uv.lock`. Version 0.3.2 had no free-threaded 3.15 wheel, and its source build fails under PyO3 0.27.
 
 ### Fixed
+
+- `InterpreterDsp.compute()`, `compute_timestamped()`, `frame()` and `LlvmDsp.compute()` raise `ValueError` when a buffer has fewer channels than the DSP uses, or a used channel holds fewer than `count` frames. Before, the DSP read and wrote past the buffer. Extra channels and frames are still allowed. `count=0` and empty buffers for a DSP with no channels on that side now work, instead of raising `IndexError`.
 
 - Threads no longer crash each other through libfaust's compiler state. libfaust keeps it in one process-wide pointer, and a string or file compile allocates and frees it. On another thread, that freed a live box or signal context (SIGSEGV), even under the GIL. A box or signal context now holds a process-wide lock until it exits, and every compile takes it. So a thread that waits, inside a context, on another thread that compiles, deadlocks.
 

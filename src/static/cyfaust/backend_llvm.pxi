@@ -848,16 +848,36 @@ cdef class LlvmDsp:
             count: Number of frames to compute
             inputs: 2D input audio buffers as memoryview [channels, samples]
             outputs: 2D output audio buffers as memoryview [channels, samples]
+
+        Raises ValueError if a buffer has fewer channels than the DSP uses, or
+        a used channel holds fewer than count frames. Extra channels are ignored.
         """
-        cdef float** input_ptrs = <float**>malloc(inputs.shape[0] * sizeof(float*))
-        cdef float** output_ptrs = <float**>malloc(outputs.shape[0] * sizeof(float*))
-
+        cdef int n_in = self.ptr.getNumInputs()
+        cdef int n_out = self.ptr.getNumOutputs()
+        cdef int i
+        cdef float** input_ptrs
+        cdef float** output_ptrs
+        if inputs.shape[0] < n_in:
+            raise ValueError(f"inputs has {inputs.shape[0]} channels, the DSP reads {n_in}")
+        if outputs.shape[0] < n_out:
+            raise ValueError(f"outputs has {outputs.shape[0]} channels, the DSP writes {n_out}")
+        if count < 0:
+            raise ValueError(f"count must be >= 0, got {count}")
+        if n_in and inputs.shape[1] < count:
+            raise ValueError(f"inputs hold {inputs.shape[1]} frames, count is {count}")
+        if n_out and outputs.shape[1] < count:
+            raise ValueError(f"outputs hold {outputs.shape[1]} frames, count is {count}")
+        if count == 0:
+            return
+        input_ptrs = <float**>malloc((n_in + 1) * sizeof(float*))
+        output_ptrs = <float**>malloc((n_out + 1) * sizeof(float*))
         try:
-            for i in range(inputs.shape[0]):
+            if input_ptrs == NULL or output_ptrs == NULL:
+                raise MemoryError()
+            for i in range(n_in):
                 input_ptrs[i] = &inputs[i, 0]
-            for i in range(outputs.shape[0]):
+            for i in range(n_out):
                 output_ptrs[i] = &outputs[i, 0]
-
             self.ptr.compute(count, input_ptrs, output_ptrs)
         finally:
             free(input_ptrs)

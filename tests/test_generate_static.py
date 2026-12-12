@@ -54,10 +54,13 @@ def test_weakref_collected_from_interp(gen):
     assert "import weakref" in gen.COLLECTED_IMPORTS
 
 
-@pytest.mark.parametrize("module, first_use", [
-    ("weakref", "weakref.ref("),
-    ("threading", "threading.RLock()"),
-])
+@pytest.mark.parametrize(
+    "module, first_use",
+    [
+        ("weakref", "weakref.ref("),
+        ("threading", "threading.RLock()"),
+    ],
+)
 def test_stdlib_import_survives_generation(gen, module, first_use):
     """A stdlib import is re-emitted, and lands before its first use.
 

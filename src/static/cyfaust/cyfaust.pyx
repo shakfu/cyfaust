@@ -743,6 +743,9 @@ cdef class InterpreterDsp:
     cdef fg.APIUI* api_ui            # lazily built zone map for get/set_param
     cdef object _params_cache        # cached list[Param] once the UI is built
     cdef object _factory             # owning factory, kept alive by us
+    # One call at a time per instance, in every build: compute runs without the
+    # GIL, where critical sections do not hold. Take _factory_lock first.
+    cdef cython.pymutex _lock
     cdef object __weakref__          # make wrappers weak-referenceable
 
     def __dealloc__(self):
@@ -775,7 +778,6 @@ cdef class InterpreterDsp:
         self._params_cache = None
         self._factory = None
 
-    @cython.critical_section
     def delete(self):
         """Delete the underlying DSP instance.
 
@@ -783,15 +785,16 @@ cdef class InterpreterDsp:
         factory freeing live instances in delete_all_dsp_factories() after the
         user already called delete() -- is a safe no-op rather than a double free.
         """
-        if self.sound_ui:
-            del self.sound_ui
-            self.sound_ui = NULL
-        if self.api_ui:
-            del self.api_ui
-            self.api_ui = NULL
-        if self.ptr:
-            del self.ptr
-            self.ptr = NULL
+        with self._lock:
+            if self.sound_ui:
+                del self.sound_ui
+                self.sound_ui = NULL
+            if self.api_ui:
+                del self.api_ui
+                self.api_ui = NULL
+            if self.ptr:
+                del self.ptr
+                self.ptr = NULL
 
     cdef int _check_live(self) except -1:
         """Raise instead of dereferencing a freed instance."""
@@ -809,62 +812,61 @@ cdef class InterpreterDsp:
         dsp.ptr = ptr
         return dsp
 
-    @cython.critical_section
     def get_numinputs(self) -> int:
         """Return instance number of audio inputs."""
-        self._check_live()
-        return self.ptr.getNumInputs()
+        with self._lock:
+            self._check_live()
+            return self.ptr.getNumInputs()
 
-    @cython.critical_section
     def get_numoutputs(self) -> int:
         """Return instance number of audio outputs."""
-        self._check_live()
-        return self.ptr.getNumOutputs()
+        with self._lock:
+            self._check_live()
+            return self.ptr.getNumOutputs()
 
-    @cython.critical_section
     def get_samplerate(self) -> int:
         """Return the sample rate currently used by the instance."""
-        self._check_live()
-        return self.ptr.getSampleRate()
+        with self._lock:
+            self._check_live()
+            return self.ptr.getSampleRate()
 
-    @cython.critical_section
     def init(self, int sample_rate):
         """Global init, calls static class init and instance init."""
-        self._check_live()
-        self.ptr.init(sample_rate)
+        with self._lock:
+            self._check_live()
+            self.ptr.init(sample_rate)
 
-    @cython.critical_section
     def instance_init(self, int sample_rate):
         """Init instance state."""
-        self._check_live()
-        self.ptr.instanceInit(sample_rate)
+        with self._lock:
+            self._check_live()
+            self.ptr.instanceInit(sample_rate)
 
-    @cython.critical_section
     def instance_constants(self, int sample_rate):
         """Init instance constant state."""
-        self._check_live()
-        self.ptr.instanceConstants(sample_rate)
+        with self._lock:
+            self._check_live()
+            self.ptr.instanceConstants(sample_rate)
 
-    @cython.critical_section
     def instance_reset_user_interface(self):
         """Init default control parameters values."""
-        self._check_live()
-        self.ptr.instanceResetUserInterface()
+        with self._lock:
+            self._check_live()
+            self.ptr.instanceResetUserInterface()
 
-    @cython.critical_section
     def instance_clear(self):
         """Init instance state but keep the control parameter values."""
-        self._check_live()
-        self.ptr.instanceClear()
+        with self._lock:
+            self._check_live()
+            self.ptr.instanceClear()
 
-    @cython.critical_section
     def clone(self) -> InterpreterDsp:
         """Return a clone of the instance, owned like a create_dsp_instance() result."""
-        with _factory_lock:  # delete_all must see the clone, or miss the factory
+        # _factory_lock: delete_all must see the clone, or miss the factory.
+        with _factory_lock, self._lock:
             self._check_live()
             return (<InterpreterDspFactory>self._factory)._track(self.ptr.clone())
 
-    @cython.critical_section
     def build_user_interface(self, str sound_directory="", int sample_rate=-1):
         """Trigger the ui_interface parameter with instance specific calls
 
@@ -877,21 +879,22 @@ cdef class InterpreterDsp:
             sound_directory: Base directory for soundfile paths (default: current directory)
             sample_rate: Sample rate for resampling soundfiles (-1 for no resampling)
         """
-        self._check_live()
-        # Clean up previous SoundUI if it exists
-        if self.sound_ui:
-            del self.sound_ui
-            self.sound_ui = NULL
+        with self._lock:
+            self._check_live()
+            # Clean up previous SoundUI if it exists
+            if self.sound_ui:
+                del self.sound_ui
+                self.sound_ui = NULL
 
-        # Create SoundUI to handle soundfile loading
-        # Parameters: sound_directory, sample_rate, reader (NULL for default), is_double
-        self.sound_ui = new fg.SoundUI(
-            sound_directory.encode('utf8'),
-            sample_rate,
-            <fg.SoundfileReader*>NULL,
-            False  # is_double=False for float audio
-        )
-        self.ptr.buildUserInterface(<fg.UI*>self.sound_ui)
+            # Create SoundUI to handle soundfile loading
+            # Parameters: sound_directory, sample_rate, reader (NULL for default), is_double
+            self.sound_ui = new fg.SoundUI(
+                sound_directory.encode('utf8'),
+                sample_rate,
+                <fg.SoundfileReader*>NULL,
+                False  # is_double=False for float audio
+            )
+            self.ptr.buildUserInterface(<fg.UI*>self.sound_ui)
 
     cdef _ensure_param_ui(self):
         """Build the APIUI zone map onto this instance once (idempotent).
@@ -927,7 +930,6 @@ cdef class InterpreterDsp:
             ))
         return out
 
-    @cython.critical_section
     def params(self) -> list:
         """List the DSP's UI control parameters as `Param` objects.
 
@@ -936,10 +938,11 @@ cdef class InterpreterDsp:
         in UI-declaration order. Buttons, checkboxes, sliders and nentries are
         settable inputs; bargraphs are read-only outputs.
         """
-        self._ensure_param_ui()
-        if self._params_cache is None:
-            self._params_cache = self._collect_params()
-        return list(self._params_cache)
+        with self._lock:
+            self._ensure_param_ui()
+            if self._params_cache is None:
+                self._params_cache = self._collect_params()
+            return list(self._params_cache)
 
     cdef _resolve(self, str key):
         """Resolve a full UI path or unambiguous leaf label to its `Param`.
@@ -964,17 +967,16 @@ cdef class InterpreterDsp:
         available = [p.path for p in params]
         raise ValueError(f"unknown parameter {key!r}; available: {available}")
 
-    @cython.critical_section
     def get_param(self, str key) -> float:
         """Read a control parameter by full path or unambiguous leaf label.
 
         Works for input controls and output bargraphs (the latter reflect the
         most recent `compute`).
         """
-        p = self._resolve(key)
-        return float(self.api_ui.getParamValue(<int>p.index))
+        with self._lock:
+            p = self._resolve(key)
+            return float(self.api_ui.getParamValue(<int>p.index))
 
-    @cython.critical_section
     def set_param(self, str key, float value):
         """Set an input control parameter; takes effect on the next `compute`.
 
@@ -982,36 +984,89 @@ cdef class InterpreterDsp:
         unambiguous leaf label. The value is not clamped to the declared
         `[min, max]` range (matching Faust's `setParamValue` semantics).
         """
-        p = self._resolve(key)
-        if not p.is_input:
-            raise ValueError(
-                f"parameter {p.path!r} is an output ({p.kind}) and cannot be set")
-        self.api_ui.setParamValue(<int>p.index, value)
+        with self._lock:
+            p = self._resolve(key)
+            if not p.is_input:
+                raise ValueError(
+                    f"parameter {p.path!r} is an output ({p.kind}) and cannot be set")
+            self.api_ui.setParamValue(<int>p.index, value)
 
-    @cython.critical_section
     def control(self):
         """Read all controllers (buttons, sliders, etc.), and update the DSP state.
         
         This method updates the DSP state to be used by 'frame' or 'compute'.
         Note: This method will only be functional with the -ec (--external-control) option.
         """
-        self._check_live()
-        self.ptr.control()
+        with self._lock:
+            self._check_live()
+            self.ptr.control()
 
-    @cython.critical_section
+    cdef int _check_channels(self, Py_ssize_t n_in_bufs, Py_ssize_t n_out_bufs) except -1:
+        """Raise unless the buffers cover every channel the DSP uses. Caller holds _lock."""
+        cdef int n_in = self.ptr.getNumInputs()
+        cdef int n_out = self.ptr.getNumOutputs()
+        if n_in_bufs < n_in:
+            raise ValueError(f"inputs has {n_in_bufs} channels, the DSP reads {n_in}")
+        if n_out_bufs < n_out:
+            raise ValueError(f"outputs has {n_out_bufs} channels, the DSP writes {n_out}")
+        return 0
+
+    cdef int _compute(self, int count, float[:, ::1] inputs, float[:, ::1] outputs) except -1:
+        """Validate the buffers, then compute without the GIL. Caller holds _lock."""
+        cdef int n_in, n_out, i
+        cdef float** input_ptrs
+        cdef float** output_ptrs
+        self._check_live()
+        self._check_channels(inputs.shape[0], outputs.shape[0])
+        n_in = self.ptr.getNumInputs()
+        n_out = self.ptr.getNumOutputs()
+        if count < 0:
+            raise ValueError(f"count must be >= 0, got {count}")
+        if n_in and inputs.shape[1] < count:
+            raise ValueError(f"inputs hold {inputs.shape[1]} frames, count is {count}")
+        if n_out and outputs.shape[1] < count:
+            raise ValueError(f"outputs hold {outputs.shape[1]} frames, count is {count}")
+        if count == 0:
+            return 0
+        input_ptrs = <float**>malloc((n_in + 1) * sizeof(float*))
+        output_ptrs = <float**>malloc((n_out + 1) * sizeof(float*))
+        try:
+            if input_ptrs == NULL or output_ptrs == NULL:
+                raise MemoryError()
+            for i in range(n_in):
+                input_ptrs[i] = &inputs[i, 0]
+            for i in range(n_out):
+                output_ptrs[i] = &outputs[i, 0]
+            with nogil:
+                self.ptr.compute(count, input_ptrs, output_ptrs)
+        finally:
+            free(input_ptrs)
+            free(output_ptrs)
+        return 0
+
     def frame(self, float[::1] inputs not None, float[::1] outputs not None):
         """DSP instance computation to process one single frame.
-        
+
         Args:
-            inputs: input audio buffer as memoryview of floats
-            outputs: output audio buffer as memoryview of floats
-            
+            inputs: one sample per input channel
+            outputs: one sample per output channel
+
+        Raises ValueError if a buffer has fewer channels than the DSP uses.
+
         Note: This method will only be functional with the -os (--one-sample) option.
         """
-        self._check_live()
-        self.ptr.frame(&inputs[0], &outputs[0])
-        
-    @cython.critical_section
+        cdef float* ip = NULL
+        cdef float* op = NULL
+        with self._lock:
+            self._check_live()
+            self._check_channels(inputs.shape[0], outputs.shape[0])
+            if inputs.shape[0]:
+                ip = &inputs[0]
+            if outputs.shape[0]:
+                op = &outputs[0]
+            with nogil:
+                self.ptr.frame(ip, op)
+
     def compute(self, int count, float[:, ::1] inputs not None, float[:, ::1] outputs not None):
         """DSP instance computation with successive in/out audio buffers.
 
@@ -1019,67 +1074,42 @@ cdef class InterpreterDsp:
             count: number of frames to compute
             inputs: 2D input audio buffers as memoryview [channels, samples]
             outputs: 2D output audio buffers as memoryview [channels, samples]
+
+        Raises ValueError if a buffer has fewer channels than the DSP uses, or
+        a used channel holds fewer than count frames. Extra channels are ignored.
         """
-        self._check_live()
-        cdef float** input_ptrs = <float**>malloc(inputs.shape[0] * sizeof(float*))
-        cdef float** output_ptrs = <float**>malloc(outputs.shape[0] * sizeof(float*))
+        with self._lock:
+            self._compute(count, inputs, outputs)
 
-        try:
-            for i in range(inputs.shape[0]):
-                input_ptrs[i] = &inputs[i, 0]
-            for i in range(outputs.shape[0]):
-                output_ptrs[i] = &outputs[i, 0]
-
-            self.ptr.compute(count, input_ptrs, output_ptrs)
-        finally:
-            free(input_ptrs)
-            free(output_ptrs)
-
-    @cython.critical_section
     def compute_timestamped(self, double date_usec, int count, float[:, ::1] inputs not None, float[:, ::1] outputs not None):
         """DSP instance computation with timestamp for sample-accurate timing.
 
-        The timestamp parameter is provided for API compatibility with compiled DSP
-        backends that support sample-accurate scheduling. The interpreter backend
-        currently processes the audio immediately and the timestamp is stored for
-        potential future use.
+        The interpreter backend ignores the timestamp and calls compute(); it is
+        accepted for API compatibility with backends that schedule by time.
 
         Args:
-            date_usec: timestamp in microseconds (stored but not used by interpreter)
+            date_usec: timestamp in microseconds (ignored by the interpreter)
             count: number of frames to compute
             inputs: 2D input audio buffers as memoryview [channels, samples]
             outputs: 2D output audio buffers as memoryview [channels, samples]
+
+        Raises ValueError as compute() does.
         """
-        self._check_live()
-        # Note: The interpreter backend doesn't currently support timestamped
-        # scheduling - it delegates to the standard compute method.
-        # The timestamp is accepted for API compatibility.
-        cdef float** input_ptrs = <float**>malloc(inputs.shape[0] * sizeof(float*))
-        cdef float** output_ptrs = <float**>malloc(outputs.shape[0] * sizeof(float*))
+        with self._lock:
+            self._compute(count, inputs, outputs)
 
-        try:
-            for i in range(inputs.shape[0]):
-                input_ptrs[i] = &inputs[i, 0]
-            for i in range(outputs.shape[0]):
-                output_ptrs[i] = &outputs[i, 0]
-
-            # Call the standard compute - timestamp is for API compatibility
-            self.ptr.compute(count, input_ptrs, output_ptrs)
-        finally:
-            free(input_ptrs)
-            free(output_ptrs)
-
-    @cython.critical_section
     def metadata(self) -> dict:
         """Get DSP metadata as a dictionary.
 
         Returns:
             dict: Dictionary of metadata key-value pairs (e.g., name, author, version, etc.)
         """
-        self._check_live()
-        cdef MetaCollector collector = MetaCollector()
-        self.ptr.metadata(<fg.Meta*>collector.ptr)
-        return collector.get_metadata()
+        cdef MetaCollector collector
+        with self._lock:
+            self._check_live()
+            collector = MetaCollector()
+            self.ptr.metadata(<fg.Meta*>collector.ptr)
+            return collector.get_metadata()
 
 
 def get_dsp_factory_from_sha_key(str sha_key) -> InterpreterDspFactory:

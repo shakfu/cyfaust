@@ -272,7 +272,7 @@ docs-clean:
 # ----------------------------------------------------------------------------
 
 typecheck:
-	@uv run mypy src/
+	uv run mypy src/
 
 lint:
 	@uv run ruff check --fix src/ tests/

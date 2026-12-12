@@ -112,8 +112,8 @@ cdef extern from "faust/dsp/interpreter-dsp.h":
         interpreter_dsp* clone()
         void metadata(Meta* m)
         void control()
-        void frame(float* inputs, float* outputs)
-        void compute(int count, float** inputs, float** outputs)
+        void frame(float* inputs, float* outputs) nogil
+        void compute(int count, float** inputs, float** outputs) nogil
 
     cdef cppclass interpreter_dsp_factory:
         # ~interpreter_dsp_factory()

@@ -275,9 +275,7 @@ class TestParamsCommand:
         """--set on a bargraph (output) is rejected."""
         dsp_file = temp_dir / "bar.dsp"
         dsp_file.write_text('process = _ <: attach(_, hbargraph("meter", 0, 1));')
-        result = run_cli(
-            "params", str(dsp_file), "--set", "meter", "0.3", check=False
-        )
+        result = run_cli("params", str(dsp_file), "--set", "meter", "0.3", check=False)
         assert result.returncode != 0
 
 

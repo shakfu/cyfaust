@@ -12,7 +12,7 @@ The cyfaust project provides a minimal, modular, self-contained, cross-platform 
 
 - **Build Variants**: Dynamic (`libfaust.so|dylib`) and static (`libfaust.a|lib`)
 
-- **Faust Version**: `2.85.9`
+- **Faust Version**: `2.95.5`
 
 - **Documentation**: [cyfaust-docs](https://shakfu.github.io/cyfaust/)
 

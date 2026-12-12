@@ -90,8 +90,7 @@ def _run_teardown(scenario: str) -> subprocess.CompletedProcess:
         f"LIBS = {LIBS!r}\n"
         f"DSP = {DSP!r}\n"
         "f = create_dsp_factory_from_string('ct', DSP, '-I', LIBS)\n"
-        "d = f.create_dsp_instance(); d.init(44100)\n"
-        + scenario
+        "d = f.create_dsp_instance(); d.init(44100)\n" + scenario
     )
     return subprocess.run(
         [sys.executable, "-c", src],
