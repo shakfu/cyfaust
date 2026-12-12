@@ -55,12 +55,12 @@ ma = library("maths.lib");
 si = library("signals.lib");
 ba = library("basics.lib");
 os = library("oscillators.lib");
-ho = library("hoa.lib");
+ho = library("hoa.lib"); // only for programs that import this file; its own code uses bare names
 ro = library("routes.lib");
 de = library("delays.lib");
 
 declare name "High Order Ambisonics library";
-declare version "1.5.0";
+declare version "1.5.4";
 declare author "Pierre Guillot";
 declare author "Eliott Paris";
 declare author "Julien Colafrancesco";
@@ -74,12 +74,13 @@ declare copyright "2012-2013 Guillot, Paris, Colafrancesco, CICM labex art H2H, 
 
 //----------------------`(ho.)encoder`---------------------------------
 // Ambisonic encoder. Encodes a signal in the circular harmonics domain
-// depending on an order of decomposition and an angle.
+// depending on an order of decomposition and an angle. Produces the
+// 2*N+1 circular harmonics.
 //
 // #### Usage
 //
 // ```
-// encoder(N, x, a) : _
+// encoder(N, x, a) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -92,7 +93,7 @@ declare copyright "2012-2013 Guillot, Paris, Colafrancesco, CICM labex art H2H, 
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // encoder_test = ho.encoder(1, monoSignal(440), 0.0);
 // ```
 //----------------------------------------------------------------
@@ -121,13 +122,13 @@ encoder(N, x, a) = encoder(N-1, x, a), x*sin(N*a), x*cos(N*a);
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // rEncoder_test = monoSignal(440) : ho.rEncoder(1, 0.5, 0.0, 0.05);
 // ```
 //-----------------------------
 rEncoder(N, sp, a, it) = thisEncoder
 with {
-    basicEncoder(sig, angle) = ho.encoder(N, sig, angle);
+    basicEncoder(sig, angle) = encoder(N, sig, angle);
     thisEncoder = (_, rotationOrStaticAngle) : basicEncoder
     with {
         //converting the static angle from radians to [0; 1]
@@ -159,13 +160,13 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // stereoSignal(f1, f2) = monoSignal(f1), monoSignal(f2);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // stereoEncoder_test = stereoSignal(440, 660) : ho.stereoEncoder(1, 1.0);
 // ```
 //-----------------------------
 stereoEncoder(N, a) = (leftEncoder, rightEncoder) :> si.bus(2*N+1)
 with {
-    basicEncoder(sig, angle) = ho.encoder(N, sig, angle);
+    basicEncoder(sig, angle) = encoder(N, sig, angle);
     leftEncoder = (_, a / 2) : basicEncoder;
     rightEncoder = (_, -a /2) : basicEncoder;
 };
@@ -192,14 +193,14 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // stereoSignal(f1, f2) = monoSignal(f1), monoSignal(f2);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // multiEncoder_test = stereoSignal(440, 660) : ho.multiEncoder(1, (0.0, 0.0), (0.0, 1.57), 0.05);
 // ```
 //-----------------------------
 multiEncoder(N, lspeed, langle, it) = par(i, P, thisEncoder(ba.take(i+1, lspeed), ba.take(i+1, langle), it)) :> si.bus(2*N+1)
 with {
     P = outputs(langle); //supposed to be the same as outputs(lspeed)
-    basicEncoder(sig, angle) = ho.encoder(N, sig, angle);
+    basicEncoder(sig, angle) = encoder(N, sig, angle);
     thisEncoder(sp, a, it) = (_, rotationOrStaticAngle) : basicEncoder
     with {
         //converting the static angle from radians to [0; 1]
@@ -218,7 +219,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : decoder(N, P) : _
+// si.bus(2*N+1) : decoder(N, P) : si.bus(P)
 // ```
 //
 // Where:
@@ -230,9 +231,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // decoder_test = encoder_bus : ho.decoder(1, 4);
 // ```
 //
@@ -255,7 +255,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : decoderStereo(N) : _
+// si.bus(2*N+1) : decoderStereo(N) : _,_
 // ```
 //
 // Where:
@@ -266,9 +266,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // decoderStereo_test = encoder_bus : ho.decoderStereo(1);
 // ```
 //--------------------------------------------------------------
@@ -313,9 +312,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // iBasicDecoder_test = encoder_bus : ho.iBasicDecoder(1, (0, 120, 240), 1, 0);
 // ```
 //-----------------------------
@@ -323,7 +321,7 @@ iBasicDecoder(N, la, direct, shift) = (par(i, 2*N+1, _) <: par(i, P, speaker(N, 
 with {
     P = outputs(la);
     ang(i) = (ba.take(i+1, la)  - direct * shift) * direct * ma.PI / 180.;
-    speaker(N,alpha) = /(2), par(i, 2*N, _), ho.encoder(N,2/P,alpha) : si.dot(2*N+1);
+    speaker(N,alpha) = /(2), par(i, 2*N, _), encoder(N,2/P,alpha) : si.dot(2*N+1);
 };
 
 
@@ -345,7 +343,7 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // circularScaledVBAP_test = monoSignal(440) : ho.circularScaledVBAP((0, 120, 240), 60);
 // ```
 //-----------------------------
@@ -405,9 +403,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // imlsDecoder_test = encoder_bus : ho.imlsDecoder(1, (0, 90, 180, 270), 1, 0);
 // ```
 //-----------------------------
@@ -416,7 +413,7 @@ with {
     P = outputs(la);
     //The VBAP decoder uses VBAP compensation: it balances the regular decoder output enabling to use irregular angular setup.
     Q = max(2*N+2, P);
-    iVBAPDecoder = ho.decoder(N, Q) : par(i, Q, circularScaledVBAP(la, (i * 360 / Q - direct * shift) * direct)) :> si.bus(P);
+    iVBAPDecoder = decoder(N, Q) : par(i, Q, circularScaledVBAP(la, (i * 360 / Q - direct * shift) * direct)) :> si.bus(P);
 };
 
 
@@ -427,7 +424,7 @@ with {
 // #### Usage
 //
 // ```
-// _,_, ... : iDecoder(N, la, direct, st, g) : _,_, ...
+// si.bus(2*N+1) : iDecoder(N, la, direct, shift, st, g) : si.bus(outputs(la))
 // ```
 //
 // Where:
@@ -443,10 +440,9 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
-// iDecoder_test = (encoder_bus, 0.0) : ho.iDecoder(1, (0, 120, 240), 1, 0, 0.8);
+// monoSignal(freq) = os.tosc(freq);
+// iDecoder_test = encoder_bus : ho.iDecoder(1, (0, 120, 240), 1, 0, 0, 0.8);
 // ```
 //-----------------------------
 iDecoder(N, la, direct, shift, st, g) = thisDecoder
@@ -460,7 +456,7 @@ with {
     with {
         leftDispatcher = _<:(*(1-direct), *(direct));
         rightDispatcher = _<:(*(direct), *(1-direct));
-        gDecoderStereo = ho.decoderStereo(N) : (*(g), *(g)) : (leftDispatcher, rightDispatcher) :> (_,_);
+        gDecoderStereo = decoderStereo(N) : (*(g), *(g)) : (leftDispatcher, rightDispatcher) :> (_,_);
     };
     //
     thisDecoder = si.bus(2*N+1) <: (si.bus(2*N+1), si.bus(2*N+1)) : (imlsDecoder(N, la, direct, shift), paddedStereoDecoder(N, P)) : (par(i, P, *(ambi)), *(st), *(st), si.bus(P-2))  :> si.bus(P) : par(i, P, *(g));
@@ -482,7 +478,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : optimBasic(N) : _
+// si.bus(2*N+1) : optimBasic(N) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -493,9 +489,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimBasic_test = encoder_bus : ho.optimBasic(1);
 // ```
 //-----------------------------------------------------
@@ -505,11 +500,13 @@ optimBasic(N) = par(i, 2*N+1, _);
 //----------------`(ho.)optimMaxRe`-------------------------
 // The maxRe optimization optimizes energy vector. It should be used for an
 // auditory confined in the center of the loudspeakers array.
+// The harmonics of order n are weighted by cos(n*PI/(2N+2)), the weights that
+// maximize the energy vector of a regular circular array (J. Daniel, 2000).
 //
 // #### Usage
 //
 // ```
-// _ : optimMaxRe(N) : _
+// si.bus(2*N+1) : optimMaxRe(N) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -520,17 +517,15 @@ optimBasic(N) = par(i, 2*N+1, _);
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimMaxRe_test = encoder_bus : ho.optimMaxRe(1);
 // ```
 //-----------------------------------------------------
 optimMaxRe(N) = par(i, 2*N+1, optim(i, N, _))
 with {
-    optim(i, N, _)= _ * cos(indexabs / (2*N+1) * ma.PI)
+    optim(i, N, _)= _ * cos(indexabs / (2*N+2) * ma.PI)
     with {
-        numberOfharmonics = 2 * N + 1;
         indexabs = (int)((i - 1) / 2 + 1);
     };
 };
@@ -543,7 +538,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : optimInPhase(N) : _
+// si.bus(2*N+1) : optimInPhase(N) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -554,9 +549,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimInPhase_test = encoder_bus : ho.optimInPhase(1);
 // ```
 //-----------------------------------------------------
@@ -590,9 +584,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optim_test = encoder_bus : ho.optim(1, 1);
 // ```
 //-----------------------------
@@ -601,7 +594,7 @@ with {
     optb = (ot == 0) : si.smoo;
     optm = (ot == 1) : si.smoo;
     opti = (ot == 2) : si.smoo;
-    thisOptimizer = ((si.bus(2*N+1) <: ((si.bus(2*N+1):ho.optimBasic(N)), (si.bus(2*N+1):ho.optimMaxRe(N)), (si.bus(2*N+1):ho.optimInPhase(N)))), ((optb <: si.bus(2*N+1)), (optm <: si.bus(2*N+1)), (opti <: si.bus(2*N+1)))) : ro.interleave(6*N+3, 2) : par(i, 6*N+3, *) :> si.bus(2*N+1);
+    thisOptimizer = ((si.bus(2*N+1) <: ((si.bus(2*N+1):optimBasic(N)), (si.bus(2*N+1):optimMaxRe(N)), (si.bus(2*N+1):optimInPhase(N)))), ((optb <: si.bus(2*N+1)), (optm <: si.bus(2*N+1)), (opti <: si.bus(2*N+1)))) : ro.interleave(6*N+3, 2) : par(i, 6*N+3, *) :> si.bus(2*N+1);
 };
 
 
@@ -613,7 +606,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : wider(N,w) : _
+// si.bus(2*N+1) : wider(N, w) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -625,9 +618,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // wider_test = encoder_bus : ho.wider(1, 0.5);
 // ```
 //-----------------------------------------------------
@@ -665,9 +657,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi = ho.encoder(1, os.osc(440), 0.0);
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // mirror_test = encoder_bus : ho.mirror(1, -1);
 // ```
 //-----------------------------
@@ -695,7 +686,7 @@ mirror(N, fa) = (*(1), par(i, N, (*(fa), *(1))));
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // map_test = ho.map(1, monoSignal(440), 0.5, 0.0);
 // ```
 //-----------------------------------------------------
@@ -712,7 +703,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : rotate(N, a) : _
+// si.bus(2*N+1) : rotate(N, a) : si.bus(2*N+1)
 // ```
 //
 // Where:
@@ -725,29 +716,34 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // rotate_test = encoder_bus : ho.rotate(1, 0.78);
 // ```
 //-----------------------------------------------------
-rotate(N, a) = par(i, 2*N+1, _) <: par(i, 2*N+1, rotation(i, a))
+// The zeroth-order component is unchanged; each higher-order sine/cosine
+// pair is rotated independently.  Expressing these sparse 2x2 rotations
+// directly keeps the graph O(N), rather than building an O(N^2) matrix of
+// gains that are almost all zero.
+rotate(N, a) = _, par(i, N, rotation(i+1))
 with {
-    rotation(i, a) = (par(j, 2*N+1, gain1(i, j, a)), par(j, 2*N+1, gain2(i, j, a)), par(j, 2*N+1, gain3(i, j, a)) :> _)
+    rotation(i) = _,_ <: (*(c), *(s) : +), (*(-1*s), *(c) : +)
     with {
-        indexabs = (int)((i - 1) / 2 + 1);
-        gain1(i, j, a) = _ * cos(a * indexabs) * (j == i);
-        gain2(i, j, a) = _ * sin(a * indexabs) * (j-1 == i) * (j != 0) * (i%2 == 1);
-        gain3(i, j, a) = (_ * sin(a * indexabs)) * (j+1 == i) * (j != 0) * (i%2 == 0) * (-1);
+        c = cos(a*i);
+        s = sin(a*i);
     };
 };
 
 
 //-------`(ho.)scope`----------
 // Produces an XY pair of signals representing the ambisonic sound field.
+// The 2*N+1 inputs are the circular harmonics; the outputs are the X and Y
+// coordinates, followed by a third signal equal to 1 when the field is in
+// phase with the scanning direction (positive), 0 otherwise.
 //
 // #### Usage
 //
 // ```
-// _,_, ... : scope(N, rt) : _,_
+// si.bus(2*N+1) : scope(N, rt) : _,_,_
 // ```
 //
 // Where:
@@ -760,7 +756,7 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // scope_test = encoder_bus : ho.scope(1, 0.1);
 // ```
 //-----------------------------
@@ -769,7 +765,7 @@ with {
     //Angle sweeping at a speed corresponding to refresh period between 0 and 2*PI
     theta = os.phasor(1, 1/rt) * 2 * ma.PI;
     //we get the vector of harmonic functions thanks to the encoding function//
-    harmonicsVector = ho.encoder(N, 1, theta);
+    harmonicsVector = encoder(N, 1, theta);
     //
     normalizedVector(N) = si.bus(N) <: (si.bus(N), norm) : ro.interleave(N, 2) : par(i, N, /)
     with {
@@ -839,8 +835,9 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // fxDecorrelation_test = encoder_bus : ho.fxDecorrelation(1, 64, 5, 0.5, 0.2, 0);
+// fxDecorrelation_slider_test = ho.encoder(1, os.tosc(440), 0.0) : ho.fxDecorrelation(1, 64, hslider("fxDecorrelation:wf", 5, 0.1, 50, 0.1), hslider("fxDecorrelation:fa", 0.5, 0, 1, 0.01), hslider("fxDecorrelation:fd", 0.2, 0, 1, 0.01), hslider("fxDecorrelation:tf", 0, 0, 21, 1));
 // ```
 //-----------------------------
 fxDecorrelation(N, d, wf, fa, fd, tf) = par(i, 2*N+1, gate(d, i, 2*N+1, fa, tf, wf, fd))
@@ -911,8 +908,9 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // synDecorrelation_test = monoSignal(440) : ho.synDecorrelation(1, 64, 5, 0.5, 0.2, 0);
+// synDecorrelation_slider_test = os.tosc(440) : ho.synDecorrelation(1, 64, hslider("synDecorrelation:wf", 5, 0.1, 50, 0.1), hslider("synDecorrelation:fa", 0.5, 0, 1, 0.01), hslider("synDecorrelation:fd", 0.2, 0, 1, 0.01), hslider("synDecorrelation:tf", 0, 0, 21, 1));
 // ```
 //-----------------------------
 synDecorrelation(N, d, wf, fa, fd, tf) =  _ <: par(i, 2*N+1, crossFade(d, i, 2*N+1, fa, tf, wf, fd))
@@ -979,7 +977,7 @@ with {
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
 // encoder_bus = ho.encoder(1, monoSignal(440), 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // fxRingMod_test = encoder_bus : ho.fxRingMod(1, 200, 0.5, 0);
 // ```
 //-----------------------------
@@ -1046,7 +1044,7 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // synRingMod_test = monoSignal(440) : ho.synRingMod(1, 200, 0.5, 0);
 // ```
 //-----------------------------
@@ -1104,11 +1102,12 @@ _th(21, i, p) = sqrt(1 - ((i+1) / p - 1)^2);
 //----------------------`(ho.)encoder3D`---------------------------------
 // Ambisonic encoder. Encodes a signal in the circular harmonics domain
 // depending on an order of decomposition, an angle and an elevation.
+// Produces the (N+1)*(N+1) spherical harmonics.
 //
 // #### Usage
 //
 // ```
-// encoder3D(N, x, a, e) : _
+// encoder3D(N, x, a, e) : si.bus((N+1)*(N+1))
 // ```
 //
 // Where:
@@ -1122,9 +1121,12 @@ _th(21, i, p) = sqrt(1 - ((i+1) / p - 1)^2);
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
 // encoder3D_base = ho.encoder3D(1, monoSignal(440), 0.0, 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // encoder3D_test = encoder3D_base;
+// encoder3D_modulated_test = ho.encoder3D(1, os.tosc(440), ma.PI*tri, ma.PI*(tri - 0.5)) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //----------------------------------------------------------------
 encoder3D(N, x, theta, phi) = par(i, (N+1) * (N+1), x * y(degree(i), order(i), theta, phi))
@@ -1213,7 +1215,7 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // rEncoder3D_test = monoSignal(440) : ho.rEncoder3D(1, 0.5, 0.3, 0.0, 0.0, 0.05);
 // ```
 //-----------------------------
@@ -1240,7 +1242,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : optimBasic3D(N) : _
+// si.bus((N+1)*(N+1)) : optimBasic3D(N) : si.bus((N+1)*(N+1))
 // ```
 //
 // Where:
@@ -1251,9 +1253,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi3D = ho.encoder3D(1, os.osc(440), 0.0, 0.0);
 // encoder3D_base = ho.encoder3D(1, monoSignal(440), 0.0, 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimBasic3D_test = encoder3D_base : ho.optimBasic3D(1);
 // ```
 //-----------------------------------------------------
@@ -1267,7 +1268,7 @@ optimBasic3D(N) = par(i, (N+1) * (N+1), _);
 // #### Usage
 //
 // ```
-// _ : optimMaxRe3D(N) : _
+// si.bus((N+1)*(N+1)) : optimMaxRe3D(N) : si.bus((N+1)*(N+1))
 // ```
 //
 // Where:
@@ -1278,9 +1279,8 @@ optimBasic3D(N) = par(i, (N+1) * (N+1), _);
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi3D = ho.encoder3D(1, os.osc(440), 0.0, 0.0);
 // encoder3D_base = ho.encoder3D(1, monoSignal(440), 0.0, 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimMaxRe3D_test = encoder3D_base : ho.optimMaxRe3D(1);
 // ```
 //-----------------------------------------------------
@@ -1299,7 +1299,7 @@ with {
 // #### Usage
 //
 // ```
-// _ : optimInPhase3D(N) : _
+// si.bus((N+1)*(N+1)) : optimInPhase3D(N) : si.bus((N+1)*(N+1))
 // ```
 //
 // Where:
@@ -1310,9 +1310,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi3D = ho.encoder3D(1, os.osc(440), 0.0, 0.0);
 // encoder3D_base = ho.encoder3D(1, monoSignal(440), 0.0, 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optimInPhase3D_test = encoder3D_base : ho.optimInPhase3D(1);
 // ```
 //-----------------------------------------------------
@@ -1347,9 +1346,8 @@ with {
 // ```
 // ho = library("hoa.lib");
 // os = library("oscillators.lib");
-// ambi3D = ho.encoder3D(1, os.osc(440), 0.0, 0.0);
 // encoder3D_base = ho.encoder3D(1, monoSignal(440), 0.0, 0.0);
-// monoSignal(freq) = os.osc(freq);
+// monoSignal(freq) = os.tosc(freq);
 // optim3D_test = encoder3D_base : ho.optim3D(1, 2);
 // ```
 //-----------------------------
@@ -1359,7 +1357,7 @@ with {
     optm = (ot == 1) : si.smoo;
     opti = (ot == 2) : si.smoo;
     bus3D = si.bus((N+1)*(N+1));
-    thisOptimizer = ((bus3D  <: ((bus3D:ho.optimBasic3D(N)), (bus3D:ho.optimMaxRe3D(N)), (bus3D:ho.optimInPhase3D(N)))), ((optb <: bus3D), (optm <: bus3D), (opti <: bus3D))) : ro.interleave(3*(N+1)*(N+1), 2) : par(i, 3*(N+1)*(N+1), *) :> bus3D;
+    thisOptimizer = ((bus3D  <: ((bus3D:optimBasic3D(N)), (bus3D:optimMaxRe3D(N)), (bus3D:optimInPhase3D(N)))), ((optb <: bus3D), (optm <: bus3D), (opti <: bus3D))) : ro.interleave(3*(N+1)*(N+1), 2) : par(i, 3*(N+1)*(N+1), *) :> bus3D;
 };
 
 

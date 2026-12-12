@@ -256,7 +256,7 @@ ma = library("maths.lib");
 si = library("signals.lib");
 
 declare name "Faust Wave Digital Model Library";
-declare version "1.4.0";
+declare version "2.0.1";
 
 
 //=============================Algebraic One Port Adaptors=================================
@@ -285,20 +285,18 @@ declare version "1.4.0";
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
 //
-// drive = os.osc(220);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1000);
-// probe(i) = wd.resistor_Vout(i, 1000);
 // resistor_test = wd.buildtree(vsrc : (series_node : (res_leaf, probe)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   series_node(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1000);
 //   probe(i) = wd.resistor_Vout(i, 1000);
 // };
+// resistor_modulated_test = wd.buildtree(vsrc : (series_node : (res_leaf, probe))) with { vsrc(i) = wd.u_voltage(i, no.noise); series_node(i) = wd.series(i); res_leaf(i) = wd.resistor(i, 100*pow(1000, tri)); probe(i) = wd.resistor_Vout(i, 1000); P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //
 // Note: the adaptor must be declared as a separate function before integration into the connection tree.
@@ -347,15 +345,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(220);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// res_probe(i) = wd.resistor_Vout(i, 820);
-// res_load(i) = wd.resistor(i, 1800);
 // resistor_Vout_test = wd.buildtree(vsrc : (series_node : (res_probe, res_load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   series_node(i) = wd.series(i);
 //   res_probe(i) = wd.resistor_Vout(i, 820);
 //   res_load(i) = wd.resistor(i, 1800);
@@ -410,15 +402,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(220);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// current_probe(i) = wd.resistor_Iout(i, 1000);
-// load(i) = wd.resistor_Vout(i, 1500);
 // resistor_Iout_test = wd.buildtree(vsrc : (series_node : (current_probe, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   series_node(i) = wd.series(i);
 //   current_probe(i) = wd.resistor_Iout(i, 1000);
 //   load(i) = wd.resistor_Vout(i, 1500);
@@ -457,7 +443,7 @@ case{
 // #### Usage
 //
 // ```
-// v1(i) = u_Voltage(i, ein);
+// v1(i) = u_voltage(i, ein);
 // buildtree( v1 : B );
 // ```
 //
@@ -471,15 +457,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(330);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1200);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
 // u_voltage_test = wd.buildtree(vsrc : (series_node : (branch_a, branch_b)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(330));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(330));
 //   series_node(i) = wd.series(i);
 //   branch_a(i) = wd.resistor(i, 1200);
 //   branch_b(i) = wd.resistor_Vout(i, 2200);
@@ -535,15 +515,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(110);
-//
-// isrc(i) = wd.u_current(i, drive);
-// parallel_node(i) = wd.parallel(i);
-// branch_a(i) = wd.resistor(i, 560);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
 // u_current_test = wd.buildtree(isrc : (parallel_node : (branch_a, branch_b)))
 // with {
-//   isrc(i) = wd.u_current(i, os.osc(110));
+//   isrc(i) = wd.u_current(i, os.tosc(110));
 //   parallel_node(i) = wd.parallel(i);
 //   branch_a(i) = wd.resistor(i, 560);
 //   branch_b(i) = wd.resistor_Vout(i, 2200);
@@ -600,15 +574,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(440);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// branch_source(i) = wd.resVoltage(i, 1000, 0.5);
-// probe(i) = wd.resistor_Vout(i, 1800);
 // resVoltage_test = wd.buildtree(vsrc : (series_node : (branch_source, probe)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(440));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(440));
 //   series_node(i) = wd.series(i);
 //   branch_source(i) = wd.resVoltage(i, 1000, 0.5);
 //   probe(i) = wd.resistor_Vout(i, 1800);
@@ -665,15 +633,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(330);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// branch_source(i) = wd.resVoltage_Vout(i, 1500, 0.3);
-// load(i) = wd.resistor(i, 2200);
 // resVoltage_Vout_test = wd.buildtree(vsrc : (series_node : (branch_source, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(330));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(330));
 //   series_node(i) = wd.series(i);
 //   branch_source(i) = wd.resVoltage_Vout(i, 1500, 0.3);
 //   load(i) = wd.resistor(i, 2200);
@@ -729,15 +691,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(220);
-//
-// root(i) = wd.u_resVoltage(i, 1800, drive);
-// series_node(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1500);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
 // u_resVoltage_test = wd.buildtree(root : (series_node : (branch_a, branch_b)))
 // with {
-//   root(i) = wd.u_resVoltage(i, 1800, os.osc(220));
+//   root(i) = wd.u_resVoltage(i, 1800, os.tosc(220));
 //   series_node(i) = wd.series(i);
 //   branch_a(i) = wd.resistor(i, 1500);
 //   branch_b(i) = wd.resistor_Vout(i, 2200);
@@ -796,15 +752,9 @@ case {
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(110);
-//
-// root(i) = wd.u_current(i, drive);
-// parallel_node(i) = wd.parallel(i);
-// source_branch(i) = wd.resCurrent(i, 2200, 0.15);
-// probe(i) = wd.resistor_Vout(i, 1500);
 // resCurrent_test = wd.buildtree(root : (parallel_node : (source_branch, probe)))
 // with {
-//   root(i) = wd.u_current(i, os.osc(110));
+//   root(i) = wd.u_current(i, os.tosc(110));
 //   parallel_node(i) = wd.parallel(i);
 //   source_branch(i) = wd.resCurrent(i, 2200, 0.15);
 //   probe(i) = wd.resistor_Vout(i, 1500);
@@ -860,15 +810,9 @@ case {
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(150);
-//
-// root(i) = wd.u_resCurrent(i, 2000, drive);
-// parallel_node(i) = wd.parallel(i);
-// branch_a(i) = wd.resistor(i, 1200);
-// branch_b(i) = wd.resistor_Vout(i, 1800);
 // u_resCurrent_test = wd.buildtree(root : (parallel_node : (branch_a, branch_b)))
 // with {
-//   root(i) = wd.u_resCurrent(i, 2000, os.osc(150));
+//   root(i) = wd.u_resCurrent(i, 2000, os.tosc(150));
 //   parallel_node(i) = wd.parallel(i);
 //   branch_a(i) = wd.resistor(i, 1200);
 //   branch_b(i) = wd.resistor_Vout(i, 1800);
@@ -912,7 +856,7 @@ case {
 // #### Usage
 //
 // ```
-// s1(i) = u_resCurrent(i, lambda);
+// s1(i) = u_switch(i, lambda);
 // buildtree( s1 : B );
 // ```
 //
@@ -926,16 +870,9 @@ case {
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(330);
-// lambda = hslider("u_switch:lambda", -1, -1, 1, 0.01);
-//
-// root(i) = wd.u_switch(i, lambda);
-// series_node(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1000);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
-// u_switch_test = wd.buildtree(root : (series_node : (branch_a, branch_b))) + os.osc(110) * 0.001
+// u_switch_test = wd.buildtree(root : (series_node : (branch_a, branch_b))) + os.tosc(110) * 0.001
 // with {
-//   drive = os.osc(330);
+//   drive = os.tosc(330);
 //   lambda = hslider("u_switch:lambda", -1, -1, 1, 0.01);
 //   root(i) = wd.u_switch(i, lambda);
 //   series_node(i) = wd.series(i);
@@ -993,20 +930,19 @@ case {
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
 //
-// drive = os.osc(440);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// cap_branch(i) = wd.capacitor(i, 1e-7);
-// probe(i) = wd.resistor_Vout(i, 1800);
 // capacitor_test = wd.buildtree(vsrc : (series_node : (cap_branch, probe)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(440));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(440));
 //   series_node(i) = wd.series(i);
 //   cap_branch(i) = wd.capacitor(i, 1e-7);
 //   probe(i) = wd.resistor_Vout(i, 1800);
 // };
+// capacitor_modulated_test = wd.buildtree(vsrc : (series_node : (cap_branch, probe))) with { vsrc(i) = wd.u_voltage(i, no.noise); series_node(i) = wd.series(i); cap_branch(i) = wd.capacitor(i, 1e-9*pow(1000, tri)); probe(i) = wd.resistor_Vout(i, 1800); P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// capacitor_jump_test = wd.buildtree(vsrc : (series_node : (cap_branch, probe))) with { vsrc(i) = wd.u_voltage(i, no.noise); series_node(i) = wd.series(i); cap_branch(i) = wd.capacitor(i, 1e-9*pow(1000, sq)); probe(i) = wd.resistor_Vout(i, 1800); P = int(ma.SR/10); sq = ba.period(2*P) < P; };
 // ```
 //
 // Note: the adaptor must be declared as a separate function before integration into the connection tree.
@@ -1057,15 +993,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(330);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// cap_branch(i) = wd.capacitor_Vout(i, 2e-7);
-// load(i) = wd.resistor(i, 1500);
 // capacitor_Vout_test = wd.buildtree(vsrc : (series_node : (cap_branch, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(330));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(330));
 //   series_node(i) = wd.series(i);
 //   cap_branch(i) = wd.capacitor_Vout(i, 2e-7);
 //   load(i) = wd.resistor(i, 1500);
@@ -1123,15 +1053,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(440);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// cap_branch(i) = wd.capacitor_Iout(i, 1e-6);
-// load(i) = wd.resistor(i, 1000);
 // capacitor_Iout_test = wd.buildtree(vsrc : (series_node : (cap_branch, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(440));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(440));
 //   series_node(i) = wd.series(i);
 //   cap_branch(i) = wd.capacitor_Iout(i, 1e-6);
 //   load(i) = wd.resistor(i, 1000);
@@ -1187,20 +1111,18 @@ case{
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
 //
-// drive = os.osc(260);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// inductive_branch(i) = wd.inductor(i, 0.01);
-// probe(i) = wd.resistor_Vout(i, 2200);
 // inductor_test = wd.buildtree(vsrc : (series_node : (inductive_branch, probe)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(260));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(260));
 //   series_node(i) = wd.series(i);
 //   inductive_branch(i) = wd.inductor(i, 0.01);
 //   probe(i) = wd.resistor_Vout(i, 2200);
 // };
+// inductor_modulated_test = wd.buildtree(vsrc : (series_node : (inductive_branch, probe))) with { vsrc(i) = wd.u_voltage(i, no.noise); series_node(i) = wd.series(i); inductive_branch(i) = wd.inductor(i, 1e-3*pow(100, tri)); probe(i) = wd.resistor_Vout(i, 1000); P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //
 // Note: the adaptor must be declared as a separate function before integration into the connection tree.
@@ -1251,15 +1173,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(280);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// inductive_branch(i) = wd.inductor_Vout(i, 0.02);
-// load(i) = wd.resistor(i, 1500);
 // inductor_Vout_test = wd.buildtree(vsrc : (series_node : (inductive_branch, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(280));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(280));
 //   series_node(i) = wd.series(i);
 //   inductive_branch(i) = wd.inductor_Vout(i, 0.02);
 //   load(i) = wd.resistor(i, 1500);
@@ -1317,15 +1233,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// drive = os.osc(280);
-//
-// vsrc(i) = wd.u_voltage(i, drive);
-// series_node(i) = wd.series(i);
-// inductive_branch(i) = wd.inductor_Iout(i, 0.02);
-// load(i) = wd.resistor(i, 1500);
 // inductor_Iout_test = wd.buildtree(vsrc : (series_node : (inductive_branch, load)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(280));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(280));
 //   series_node(i) = wd.series(i);
 //   inductive_branch(i) = wd.inductor_Iout(i, 0.02);
 //   load(i) = wd.resistor(i, 1500);
@@ -1370,12 +1280,13 @@ case{
 // #### Usage
 //
 // ```
-// buildtree( u_idealDiode : B );
+// diode(i) = u_idealDiode(i);
+// buildtree( diode : B );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `diode(i) = wd.u_idealDiode(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: only usable as the root of a tree.
 // Correct implementation is shown above.
@@ -1385,17 +1296,14 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// diode(i) = wd.u_idealDiode(i);
-// series_node(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1200);
-// branch_b(i) = wd.resistor_Vout(i, 1800);
-// u_idealDiode_test = wd.buildtree(diode : (series_node : (branch_a, branch_b))) + os.osc(110) * 0.001
+// u_idealDiode_test = wd.buildtree(diode : (series_node : (branch_a, branch_b))) + os.tosc(110) * 0.001
 // with {
 //   diode(i) = wd.u_idealDiode(i);
 //   series_node(i) = wd.series(i);
 //   branch_a(i) = wd.resistor(i, 1200);
 //   branch_b(i) = wd.resistor_Vout(i, 1800);
 // };
+// u_idealDiode_circuit_test = wd.buildtree(diode : (series_node : (source, load))) with { diode(i) = wd.u_idealDiode(i); series_node(i) = wd.series(i); source(i) = wd.resVoltage(i, 100, 0.5*os.tosc(220)); load(i) = wd.resistor_Vout(i, 1800); };
 // ```
 //
 // #### References
@@ -1441,11 +1349,7 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// chua_node(i) = wd.u_chua(i, 1e-3, 5e-4, 0.2);
-// series_node(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1500);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
-// u_chua_test = wd.buildtree(chua_node : (series_node : (branch_a, branch_b))) + os.osc(110) * 0.001
+// u_chua_test = wd.buildtree(chua_node : (series_node : (branch_a, branch_b))) + os.tosc(110) * 0.001
 // with {
 //   chua_node(i) = wd.u_chua(i, 1e-3, 5e-4, 0.2);
 //   series_node(i) = wd.series(i);
@@ -1486,6 +1390,7 @@ case{
 // It uses Halley's method of iteration to approximate the output.
 // Included in the WD library for use in non-linear diode models.
 // Adapted from K M Brigg's c++ lambert function approximation.
+// Below -1/e, where the function has no real value, the output is -1, its value at -1/e.
 //
 // #### Usage
 //
@@ -1502,8 +1407,8 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// lambert_gain = wd.lambert(0.5, 6);
-// lambert_test = os.osc(220) * wd.lambert(0.5, 6);
+// lambert_test = os.tosc(220) * wd.lambert(0.5, 6);
+// lambert_domain_test = w, ((z >= -0.37) | (w == -1)) with { z = os.tosc(220) - 1; w = wd.lambert(z, 3); };
 // ```
 //----------------------------------------------------------
 declare lambert author "Dirk Roosenburg";
@@ -1517,9 +1422,9 @@ with{
      +1.936631114492359755363277457668*r*q
      -2.353551201881614516821543561516*q2
     with{
-        q = z+em1;
-        // Clamp to non-negative before sqrt to avoid NaN when z < -em1
-        r = sqrt(max(0.0, q));
+        // Clamp to non-negative to avoid NaN when z < -em1
+        q = max(0.0, z+em1);
+        r = sqrt(q);
         q2 = q*q;
     };
     eps=4.0e-16; 
@@ -1568,7 +1473,12 @@ with{
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
-// u_diodePair_test = wd.u_diodePair(2, 1e-12, 0.025) + os.osc(110) * 0.001;
+// ma = library("maths.lib");
+// u_diodePair_test = wd.u_diodePair(2, 1e-12, 0.025) + os.tosc(110) * 0.001;
+// u_diodePair_circuit_test = wd.buildtree(diode : (series_node : (source, load))) with { diode(i) = wd.u_diodePair(i, 1e-12, 0.025); series_node(i) = wd.series(i); source(i) = wd.resVoltage(i, 100, 0.5*os.tosc(220)); load(i) = wd.resistor_Vout(i, 1800); };
+// u_diodePair_law_test = (abs(d(100, -1) + 0.1108) < 0.002), (abs(d(100, 1) - 0.1108) < 0.002) with { d = wd.u_diodePair(0, 1e-12, 0.025); };
+// u_diodePair_overdrive_test = b, ((abs(a) < 1) | (abs((a + b)/2 - Vt*ma.asinh((a - b)/(4*R*Is))) < 1e-5)) with { R = 1000; Is = 1e-12; Vt = 0.025; a = 30*os.tosc(110); b = wd.u_diodePair(0, Is, Vt)(R, a); };
+// u_diodePair_highImpedance_test = b, (abs(b + a) < 0.06) with { a = 0.5*os.tosc(110); b = wd.u_diodePair(0, 1e-5, 0.025)(1e7, a); };
 // ```
 //
 // Note: only usable as the root of a tree.
@@ -1585,7 +1495,7 @@ u_diodePair =
 case{
     (0, Is, Vt) => b1
     with{
-        b1(R1, a1) = a1 + 2*R1*Is - 2*Vt*lambert((R1*Is/Vt*(((a1+R1*Is)/Vt), 3) : exp));
+        b1(R1, a1) = ma.signum(a1)*((a1 : abs) + 2*R1*Is - 2*Vt*(_wrightOmega(log(R1*Is/Vt) + ((a1 : abs)+R1*Is)/Vt) + lambert((-R1*Is/Vt*(((-1*(a1 : abs)+R1*Is)/Vt) : exp)),3)));
     };
     (1, Is, Vt) => !, !; 
     (2, Is, Vt) => 0; 
@@ -1615,7 +1525,10 @@ case{
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
-// u_diodeSingle_test = wd.u_diodeSingle(2, 8e-13, 0.026) + os.osc(110) * 0.001;
+// u_diodeSingle_test = wd.u_diodeSingle(2, 8e-13, 0.026) + os.tosc(110) * 0.001;
+// u_diodeSingle_circuit_test = wd.buildtree(diode : (series_node : (source, load))) with { diode(i) = wd.u_diodeSingle(i, 8e-13, 0.026); series_node(i) = wd.series(i); source(i) = wd.resVoltage(i, 100, 0.5*os.tosc(220)); load(i) = wd.resistor_Vout(i, 1800); };
+// u_diodeSingle_law_test = (abs(d(100, -1) + 1.0000) < 0.002), (abs(d(100, 1) - 0.1108) < 0.002) with { d = wd.u_diodeSingle(0, 1e-12, 0.025); };
+// u_diodeSingle_overdrive_test = b, ((a < 1) | (abs((a + b)/2 - Vt*log(1 + (a - b)/(2*R*Is))) < 1e-5)) with { R = 1000; Is = 1e-12; Vt = 0.025; a = 30*os.tosc(110); b = wd.u_diodeSingle(0, Is, Vt)(R, a); };
 // ```
 //
 // Note: only usable as the root of a tree.
@@ -1632,7 +1545,7 @@ u_diodeSingle =
 case{
     (0, Is, Vt) => b1
     with{
-        b1(R1, a1) = ma.signum(a1)*((a1 : abs) + 2*R1*Is - 2*Vt*(lambert((R1*Is/Vt*((((a1 : abs)+R1*Is)/Vt) : exp)),3) + lambert((-R1*Is/Vt*(((-1*(a1 : abs)+R1*Is)/Vt) : exp)),3)));
+        b1(R1, a1) = a1 + 2*R1*Is - 2*Vt*_wrightOmega(log(R1*Is/Vt) + (a1+R1*Is)/Vt);
     };
     (1, Is, Vt) => !, !; 
     (2, Is, Vt) => 0; 
@@ -1661,7 +1574,10 @@ case{
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
-// u_diodeAntiparallel_test = wd.u_diodeAntiparallel(2, 1e-12, 0.025, 2, 2) + os.osc(110) * 0.001;
+// ba = library("basics.lib");
+// u_diodeAntiparallel_test = wd.u_diodeAntiparallel(2, 1e-12, 0.025, 2, 2) + os.tosc(110) * 0.001;
+// u_diodeAntiparallel_circuit_test = wd.buildtree(diode : (series_node : (source, load))) with { diode(i) = wd.u_diodeAntiparallel(i, 1e-12, 0.025, 2, 2); series_node(i) = wd.series(i); source(i) = wd.resVoltage(i, 100, 0.5*os.tosc(220)); load(i) = wd.resistor_Vout(i, 1800); };
+// u_diodeAntiparallel_overdrive_test = b, ((abs(a) < 1) | (abs(abs(a + b)/2 - mu*Vt*log(abs(a - b)/(2*R*Is))) < 1e-5)) with { R = 1000; Is = 1e-12; Vt = 0.025; a = 30*os.tosc(110); mu = ba.if(a > 0, 2, 3); b = wd.u_diodeAntiparallel(0, Is, Vt, 2, 3)(R, a); };
 // ```
 //
 // Note: only usable as the root of a tree.
@@ -1678,7 +1594,7 @@ u_diodeAntiparallel =
 case{
     (0, Is, Vt, M, N) => b1
     with{
-        b1(R1, a1) = a1 - 2*lam*Vt*(mu0* lambert(((R1*Is)/(mu0*Vt) * exp((lam*a1)/(mu0*Vt))), 3) + 
+        b1(R1, a1) = a1 - 2*lam*Vt*(mu0* _wrightOmega(log((R1*Is)/(mu0*Vt)) + (lam*a1)/(mu0*Vt)) + 
                                     mu1* lambert(((-R1*Is)/(mu1*Vt) * exp((-lam*a1)/(mu1*Vt))), 3))
         with{
             lam = ma.signum(a1); 
@@ -1745,6 +1661,21 @@ with {
 };
 
 
+// The Wright omega function to machine precision: the w of w + log(w) = x, which is
+// lambert(exp(x)) without the exp(x), which overflows the float beyond x = 88.7 and the
+// double beyond x = 709. Two steps of order 4 (Fritsch, Shafer and Crowley) on omega(x),
+// whose exp(x) is the solution below x = -37, where log(w) could meet zero.
+_wrightOmega(x) = ba.if(x < -37, w0, w0 : refine : refine)
+with {
+    w0 = omega(x);
+    refine(w) = w*(1 + r*(q - r)/((1 + w)*(q - 2*r)))
+    with {
+        r = x - w - log(w);
+        q = 2*(1 + w)*(1 + w + 2*r/3);
+    };
+};
+
+
 //----------------------`(wd.)u_diodeAntiparallel_omega`--------------------------
 // Unadapted antiparallel diodes using Wright Omega function.
 //
@@ -1768,7 +1699,7 @@ with {
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
-// u_diodeAntiparallel_omega_test = wd.u_diodeAntiparallel_omega(2, 2.52e-9, 0.02585, 1, 1) + os.osc(110) * 0.001;
+// u_diodeAntiparallel_omega_test = wd.u_diodeAntiparallel_omega(2, 2.52e-9, 0.02585, 1, 1) + os.tosc(110) * 0.001;
 // ```
 //
 // Note: only usable as the root of a tree.
@@ -1815,12 +1746,13 @@ case{
 // #### Usage
 //
 // ```
-// buildtree( u_parallel2Port : (A, B) );
+// root(i) = u_parallel2Port(i);
+// buildtree( root : (A, B) );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `root(i) = wd.u_parallel2Port(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: only usable as the root of a tree.
 // This adaptor has no user-accessible parameters. 
@@ -1831,13 +1763,10 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// root(i) = wd.u_parallel2Port(i);
-// branch_source(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.osc(220));
-// branch_load(i) = wd.resistor(i, 1800);
 // u_parallel2Port_test = wd.buildtree(root : (branch_source, branch_load))
 // with {
 //   root(i) = wd.u_parallel2Port(i);
-//   branch_source(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.osc(220));
+//   branch_source(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.tosc(220));
 //   branch_load(i) = wd.resistor(i, 1800);
 // };
 // ```
@@ -1873,12 +1802,13 @@ case{
 // #### Usage
 //
 // ```
-// buildtree( A : parallel2Port : B );
+// connector(i) = parallel2Port(i);
+// buildtree( A : connector : B );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `connector(i) = wd.parallel2Port(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: this adaptor has no user-accessible parameters. 
 // It should be used within the connection tree with one previous and one forward adaptor.
@@ -1889,12 +1819,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(260));
-// connector(i) = wd.parallel2Port(i);
-// load(i) = wd.resistor_Vout(i, 1800);
 // parallel2Port_test = wd.buildtree(vsrc : (connector : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(260));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(260));
 //   connector(i) = wd.parallel2Port(i);
 //   load(i) = wd.resistor_Vout(i, 2200);
 // };
@@ -1934,12 +1861,13 @@ case{
 // #### Usage
 //
 // ```
-// buildtree( u_series2Port : (A, B) );
+// root(i) = u_series2Port(i);
+// buildtree( root : (A, B) );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `root(i) = wd.u_series2Port(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: only usable as the root of a tree.
 // This adaptor has no user-accessible parameters. 
@@ -1950,13 +1878,10 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// root(i) = wd.u_series2Port(i);
-// branch_source(i) = wd.resVoltage_Vout(i, 1200, 0.25 * os.osc(180));
-// branch_load(i) = wd.resistor(i, 1800);
 // u_series2Port_test = wd.buildtree(root : (branch_source, branch_load))
 // with {
 //   root(i) = wd.u_series2Port(i);
-//   branch_source(i) = wd.resVoltage_Vout(i, 1200, 0.25 * os.osc(180));
+//   branch_source(i) = wd.resVoltage_Vout(i, 1200, 0.25 * os.tosc(180));
 //   branch_load(i) = wd.resistor(i, 1800);
 // };
 // ```
@@ -1992,12 +1917,13 @@ case{
 // #### Usage
 //
 // ```
-// buildtree( A : series2Port : B );
+// connector(i) = series2Port(i);
+// buildtree( A : connector : B );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `connector(i) = wd.series2Port(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: this adaptor has no user-accessible parameters. 
 // It should be used within the connection tree with one previous and one forward adaptor.
@@ -2008,12 +1934,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(200));
-// connector(i) = wd.series2Port(i);
-// load(i) = wd.resistor_Vout(i, 2200);
 // series2Port_test = wd.buildtree(vsrc : (connector : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(200));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(200));
 //   connector(i) = wd.series2Port(i);
 //   load(i) = wd.resistor_Vout(i, 2200);
 // };
@@ -2068,12 +1991,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(240));
-// connector(i) = wd.parallelCurrent(i, 0.1);
-// load(i) = wd.resistor_Vout(i, 1500);
 // parallelCurrent_test = wd.buildtree(vsrc : (connector : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(240));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(240));
 //   connector(i) = wd.parallelCurrent(i, 0.1);
 //   load(i) = wd.resistor_Vout(i, 1500);
 // };
@@ -2134,12 +2054,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(210));
-// connector(i) = wd.seriesVoltage(i, 0.3);
-// load(i) = wd.resistor_Vout(i, 1500);
 // seriesVoltage_test = wd.buildtree(vsrc : (connector : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(210));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(210));
 //   connector(i) = wd.seriesVoltage(i, 0.3);
 //   load(i) = wd.resistor_Vout(i, 1500);
 // };
@@ -2198,13 +2115,10 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// root(i) = wd.u_transformer(i, 2.0);
-// primary(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.osc(220));
-// secondary(i) = wd.resistor_Vout(i, 2200);
 // u_transformer_test = wd.buildtree(root : (primary, secondary))
 // with {
 //   root(i) = wd.u_transformer(i, 2.0);
-//   primary(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.osc(220));
+//   primary(i) = wd.resVoltage_Vout(i, 1500, 0.2 * os.tosc(220));
 //   secondary(i) = wd.resistor_Vout(i, 2200);
 // };
 // ```
@@ -2258,12 +2172,9 @@ with{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(180));
-// xfmr(i) = wd.transformer(i, 2.5);
-// load(i) = wd.resistor_Vout(i, 2200);
 // transformer_test = wd.buildtree(vsrc : (xfmr : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(180));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(180));
 //   xfmr(i) = wd.transformer(i, 2.5);
 //   load(i) = wd.resistor_Vout(i, 2200);
 // };
@@ -2324,13 +2235,10 @@ with{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// root(i) = wd.u_transformerActive(i, 0.9, 0.8);
-// primary(i) = wd.resVoltage_Vout(i, 1200, 0.18 * os.osc(190));
-// secondary(i) = wd.resistor_Vout(i, 2200);
 // u_transformerActive_test = wd.buildtree(root : (primary, secondary))
 // with {
 //   root(i) = wd.u_transformerActive(i, 0.9, 0.8);
-//   primary(i) = wd.resVoltage_Vout(i, 1200, 0.18 * os.osc(190));
+//   primary(i) = wd.resVoltage_Vout(i, 1200, 0.18 * os.tosc(190));
 //   secondary(i) = wd.resistor_Vout(i, 2200);
 // };
 // ```
@@ -2386,12 +2294,9 @@ with{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(175));
-// xfmr(i) = wd.transformerActive(i, 0.9, 0.8);
-// load(i) = wd.resistor_Vout(i, 2200);
 // transformerActive_test = wd.buildtree(vsrc : (xfmr : load))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(175));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(175));
 //   xfmr(i) = wd.transformerActive(i, 0.9, 0.8);
 //   load(i) = wd.resistor_Vout(i, 2200);
 // };
@@ -2441,12 +2346,13 @@ with{
 // #### Usage
 //
 // ```
-// buildtree( A : parallel : (B, C) );
+// junction(i) = parallel(i);
+// buildtree( A : junction : (B, C) );
 // ```
 //
 // Where:
 //
-// * `i`: index used by model-building functions when the adaptor is declared as `junction(i) = wd.parallel(i)`
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: this adaptor has no user-accessible parameters. 
 // It should be used within the connection tree with one previous and two forward adaptors.
@@ -2456,13 +2362,9 @@ with{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(220));
-// junction(i) = wd.parallel(i);
-// branch_a(i) = wd.resistor(i, 1200);
-// branch_b(i) = wd.resistor_Vout(i, 1800);
 // parallel_test = wd.buildtree(vsrc : (junction : (branch_a, branch_b)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   junction(i) = wd.parallel(i);
 //   branch_a(i) = wd.resistor(i, 1200);
 //   branch_b(i) = wd.resistor_Vout(i, 1800);
@@ -2506,9 +2408,13 @@ case{
 // #### Usage
 //
 // ```
-//
-// tree = A : (series : (B, C));
+// junction(i) = series(i);
+// buildtree( A : junction : (B, C) );
 // ```
+//
+// Where:
+//
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: this adaptor has no user-accessible parameters. 
 // It should be used within the connection tree with one previous and two forward adaptors.
@@ -2518,13 +2424,9 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(260));
-// junction(i) = wd.series(i);
-// branch_a(i) = wd.resistor(i, 1000);
-// branch_b(i) = wd.resistor_Vout(i, 2200);
 // series_test = wd.buildtree(vsrc : (junction : (branch_a, branch_b)))
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(260));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(260));
 //   junction(i) = wd.series(i);
 //   branch_a(i) = wd.resistor(i, 1000);
 //   branch_b(i) = wd.resistor_Vout(i, 2200);
@@ -2572,9 +2474,13 @@ case{
 // #### Usage
 //
 // ```
-//
-// tree = u_sixportPassive : (A, B, C, D, E, F));
+// rtype(i) = u_sixportPassive(i);
+// buildtree( rtype : (A, B, C, D, E, F) );
 // ```
+//
+// Where:
+//
+// * `i`: index used by model-building functions. Should never be user declared.
 //
 // Note: this adaptor has no user-accessible parameters. 
 // It should be used within the connection tree with six forward adaptors.
@@ -2583,8 +2489,8 @@ case{
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
-// u_sixportPassive_test = ((1000, 1200, 1400, 1600, 1800, 2000, os.osc(220), 0, 0, 0, 0, 0, 0)
-//   : wd.u_sixportPassive(0) : _, !, !, !, !), os.osc(110) * 0.001;
+// u_sixportPassive_test = ((1000, 1200, 1400, 1600, 1800, 2000, os.tosc(220), 0, 0, 0, 0, 0, 0)
+//   : wd.u_sixportPassive(0) : _, !, !, !, !), os.tosc(110) * 0.001;
 // ```
 //
 // #### References
@@ -2668,52 +2574,7 @@ with{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// scatter(a) = -a * 0.3;
-// upRes = 1400;
-//
-// node_iout(i) = wd.genericNode_Iout(i, scatter, upRes);
-// vsrc(i) = wd.u_voltage(i, os.osc(230));
-// branch(i) = wd.series(i);
-// load(i) = wd.resistor(i, 1800);
-// genericNode_Iout_test = wd.genericNode_Iout(0, scatter, upRes)(os.osc(230)) : _, !
-// with {
-//   scatter(a) = -a * 0.3;
-//   upRes = 1400;
-// };
-// ```
-//
-// #### Test
-// ```
-// wd = library("wdmodels.lib");
-// os = library("oscillators.lib");
-//
-// scatter(a) = -a * 0.4;
-// upRes = 1600;
-//
-// node_vout(i) = wd.genericNode_Vout(i, scatter, upRes);
-// vsrc(i) = wd.u_voltage(i, os.osc(200));
-// branch(i) = wd.series(i);
-// load(i) = wd.resistor(i, 1800);
-// genericNode_Vout_test = wd.genericNode_Vout(0, scatter, upRes)(os.osc(200)) : _, !
-// with {
-//   scatter(a) = -a * 0.4;
-//   upRes = 1600;
-// };
-// ```
-//
-// #### Test
-// ```
-// wd = library("wdmodels.lib");
-// os = library("oscillators.lib");
-//
-// scatter(a) = -a * 0.5;
-// upRes = 1200;
-//
-// node(i) = wd.genericNode(i, scatter, upRes);
-// vsrc(i) = wd.u_voltage(i, os.osc(220));
-// branch(i) = wd.series(i);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// genericNode_test = wd.genericNode(0, scatter, upRes)(os.osc(220))
+// genericNode_test = wd.genericNode(0, scatter, upRes)(os.tosc(220))
 // with {
 //   scatter(a) = -a * 0.5;
 //   upRes = 1200;
@@ -2767,6 +2628,8 @@ with{
 // #### Usage
 //
 // ```
+// scatter = *(-0.4);
+// upRes = 1600;
 // n1(i) = genericNode_Vout(i, scatter, upRes);
 // ```
 //
@@ -2785,6 +2648,18 @@ with{
 //
 // `upRes` must be a function with no inputs and 1 output.
 //  The output should give the upward-facing port resistance of the node.
+//
+// #### Test
+// ```
+// wd = library("wdmodels.lib");
+// os = library("oscillators.lib");
+//
+// genericNode_Vout_test = wd.genericNode_Vout(0, scatter, upRes)(os.tosc(200)) : _, !
+// with {
+//   scatter(a) = -a * 0.4;
+//   upRes = 1600;
+// };
+// ```
 //----------------------------------------------------------
 declare genericNode_Vout author "Dirk Roosenburg";
 declare genericNode_Vout copyright "Copyright (C) 2020 by Dirk Roosenburg <dirk.roosenburg.30@gmail.com>";
@@ -2809,6 +2684,8 @@ case{
 // #### Usage
 //
 // ```
+// scatter = *(-0.3);
+// upRes = 1400;
 // n1(i) = genericNode_Iout(i, scatter, upRes);
 // ```
 //
@@ -2827,6 +2704,18 @@ case{
 //
 // `upRes` must be a function with no inputs and 1 output.
 //  The output should give the upward-facing port resistance of the node.
+//
+// #### Test
+// ```
+// wd = library("wdmodels.lib");
+// os = library("oscillators.lib");
+//
+// genericNode_Iout_test = wd.genericNode_Iout(0, scatter, upRes)(os.tosc(230)) : _, !
+// with {
+//   scatter(a) = -a * 0.3;
+//   upRes = 1400;
+// };
+// ```
 //----------------------------------------------------------
 declare genericNode_Iout author "Dirk Roosenburg";
 declare genericNode_Iout copyright "Copyright (C) 2020 by Dirk Roosenburg <dirk.roosenburg.30@gmail.com>";
@@ -2864,13 +2753,7 @@ case{
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// scatter(a) = -a * 0.5;
-//
-// root(i) = wd.u_genericNode(i, scatter);
-// branch(i) = wd.series(i);
-// load_a(i) = wd.resistor(i, 1500);
-// load_b(i) = wd.resistor_Vout(i, 2200);
-// u_genericNode_test = wd.u_genericNode(0, scatter)(os.osc(220))
+// u_genericNode_test = wd.u_genericNode(0, scatter)(os.tosc(220))
 // with {
 //   scatter(a) = -a * 0.5;
 // };
@@ -2909,25 +2792,22 @@ with{
 // #### Usage
 //
 // ```
-// builddown(A : B)~buildup(A : B);
+// builddown(tree) ~ buildup(tree) : buildout(tree) : _, ...
 // ```
 //
-// Where: 
-//  `(A : B)` : is a connection tree composed of WD adaptors
+// Where:
+//
+// * `tree`: a connection tree composed of WD adaptors, such as
+//   `vsrc : (branch : (res_leaf, probe))`
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(220));
-// branch(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1200);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// tree = vsrc : (branch : (res_leaf, probe));
 // builddown_test = wd.builddown(tree) ~ wd.buildup(tree) : wd.buildout(tree)
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   branch(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1200);
 //   probe(i) = wd.resistor_Vout(i, 1800);
@@ -3000,25 +2880,22 @@ builddown(A) = A(0);
 // #### Usage
 //
 // ```
-// builddown(A : B)~buildup(A : B);
+// builddown(tree) ~ buildup(tree) : buildout(tree) : _, ...
 // ```
 //
-// Where: 
-// `(A : B)` : is a connection tree composed of WD adaptors
+// Where:
+//
+// * `tree`: a connection tree composed of WD adaptors, such as
+//   `vsrc : (branch : (res_leaf, probe))`
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(220));
-// branch(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1200);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// tree = vsrc : (branch : (res_leaf, probe));
 // buildup_test = wd.builddown(tree) ~ wd.buildup(tree) : wd.buildout(tree)
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   branch(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1200);
 //   probe(i) = wd.resistor_Vout(i, 1800);
@@ -3026,9 +2903,9 @@ builddown(A) = A(0);
 // };
 // ```
 //----------------------------------------------------------
-declare builddown author "Dirk Roosenburg";
-declare builddown copyright "Copyright (C) 2020 by Dirk Roosenburg <dirk.roosenburg.30@gmail.com>";
-declare builddown license "LicenseRef-STK-4.3";
+declare buildup author "Dirk Roosenburg";
+declare buildup copyright "Copyright (C) 2020 by Dirk Roosenburg <dirk.roosenburg.30@gmail.com>";
+declare buildup license "LicenseRef-STK-4.3";
 buildup(A : As) = upPortRes, (parup(As) : route(mtxsum(s_mtx(As)), mtxsum(s_mtx(As)), gencross_up(0, 0, 0, 0, 0, s_mtx(As))) : split(s_mtx(As))) : A(1), addins(outputs(split(s_mtx(As))) + outputs(upPortRes) - inputs(A(1))) 
 with{
 
@@ -3100,24 +2977,20 @@ buildup(A) = A(1);
 // #### Usage
 //
 // ```
-// getres(A : B)~getres(A : B);
+// getres(subtree) : _
 // ```
 //
-// Where: 
-// `(A : B)` : is a partial connection tree composed of WD adaptors
+// Where:
+//
+// * `subtree`: a partial connection tree composed of WD adaptors, such as
+//   `branch : (res_leaf, probe)`
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// branch(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1200);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// subtree = branch : (res_leaf, probe);
-//
-// getres_value = wd.getres(subtree);
-// getres_test = os.osc(110) * (1.0/(1.0 + getres_value))
+// getres_test = os.tosc(110) * (1.0/(1.0 + getres_value))
 // with {
 //   branch(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1200);
@@ -3147,26 +3020,18 @@ getres(A) = A(2);
 // #### Usage
 //
 // ```
-// parres((A , B))~parres((A , B));
+// parres((subtree_left, subtree_right)) : _,_
 // ```
 //
-// Where: 
-// `(A , B)` : is a partial connection tree composed of WD adaptors
+// Where:
+//
+// * `subtree_left`, `subtree_right`: partial connection trees composed of WD adaptors
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// branchLeft(i) = wd.series(i);
-// res_left(i) = wd.resistor(i, 1200);
-// probe_left(i) = wd.resistor(i, 1800);
-// subtree_left = branchLeft : (res_left, probe_left);
-//
-// branchRight(i) = wd.parallel(i);
-// res_right(i) = wd.resistor(i, 1500);
-// probe_right(i) = wd.resistor(i, 2200);
-// subtree_right = branchRight : (res_right, probe_right);
 // parres_test = wd.parres((subtree_left, subtree_right)) : _, !
 // with {
 //   left_branch(i) = wd.series(i);
@@ -3198,27 +3063,22 @@ parres(Ap) = getres(Ap);
 // #### Usage
 //
 // ```
-// buildout( A : B );
+// builddown(tree) ~ buildup(tree) : buildout(tree) : _, ...
 // ```
 //
-// Where: 
-// `(A : B)` : is a connection tree composed of WD adaptors
+// Where:
+//
+// * `tree`: a connection tree composed of WD adaptors, such as
+//   `vsrc : (branch : (res_leaf, probe))`
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(240));
-// branch(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1200);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// tree = vsrc : (branch : (res_leaf, probe));
-//
-// buildout_matrix = wd.buildout(tree);
 // buildout_test = wd.builddown(tree) ~ wd.buildup(tree) : buildout_matrix
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(240));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(240));
 //   branch(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1200);
 //   probe(i) = wd.resistor_Vout(i, 1800);
@@ -3250,25 +3110,24 @@ with{
 // #### Usage
 //
 // ```
-// buildtree(A : B);
+// buildtree(tree) : _, ...
 // ```
 //
-// Where: 
-// `(A : B)` : a connection tree composed of WD adaptors
+// Where:
+//
+// * `tree`: a connection tree composed of WD adaptors, such as
+//   `vsrc : (branch : (res_leaf, probe))`
+//
+// The outputs are those of the output adaptors of the tree (`_Vout`, `_Iout`), one each.
 //
 // #### Test
 // ```
 // wd = library("wdmodels.lib");
 // os = library("oscillators.lib");
 //
-// vsrc(i) = wd.u_voltage(i, os.osc(220));
-// branch(i) = wd.series(i);
-// res_leaf(i) = wd.resistor(i, 1200);
-// probe(i) = wd.resistor_Vout(i, 1800);
-// tree = vsrc : (branch : (res_leaf, probe));
 // buildtree_test = wd.buildtree(tree)
 // with {
-//   vsrc(i) = wd.u_voltage(i, os.osc(220));
+//   vsrc(i) = wd.u_voltage(i, os.tosc(220));
 //   branch(i) = wd.series(i);
 //   res_leaf(i) = wd.resistor(i, 1200);
 //   probe(i) = wd.resistor_Vout(i, 1800);

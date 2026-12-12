@@ -32,6 +32,7 @@ architecture section is not modified.
 #include <functional>
 #include <ostream>
 #include <sstream>
+#include <utility>
 #include <vector>
 #include <limits.h>
 #include <float.h>
@@ -58,7 +59,14 @@ architecture section is not modified.
 #define MIX_BUFFER_SIZE  4096
 
 /**
- * Allows to control zones in a grouped manner.
+ * Groups host-written controls across all voices of a polyphonic DSP.
+ *
+ * Its first UI pass receives zones from the non-computing proxy DSP.  Each
+ * following pass receives the corresponding zones from a real voice.  A
+ * uiGroupItem keeps the proxy zone as its input and copies a host change to
+ * every real-voice zone.  Consequently this class handles active widgets
+ * only: a bargraph is written by DSP computation, not by the host, and the
+ * proxy zone of a bargraph is never updated.
  */
 class GroupUI : public GUI, public PathBuilder {
 
@@ -140,16 +148,152 @@ class GroupUI : public GUI, public PathBuilder {
             insertMap(buildPath(label), zone);
         }
 
-        // -- passive widgets
-        void addHorizontalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT fmin, FAUSTFLOAT fmax)
+        // Passive widgets must keep a zone from a computing voice when the
+        // public UI is built; they cannot be grouped as host controls here.
+        void addHorizontalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT fmin, FAUSTFLOAT fmax) {}
+        void addVerticalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT fmin, FAUSTFLOAT fmax) {}
+
+};
+
+/**
+ * Builds one public polyphonic UI from two DSP UI descriptions.
+ *
+ * The UI description is built once through the proxy DSP for active widgets:
+ * their zones are the GroupUI inputs, so a host change is distributed to all
+ * voices.  It is built again through one real voice for passive widgets:
+ * those zones are written by compute(), while the proxy DSP never computes.
+ * This filter forwards only the widget type selected by Mode, so the host
+ * receives each widget once while preserving its original box hierarchy.
+ *
+ * Zone metadata is emitted before its widget.  It is therefore buffered until
+ * the widget is accepted, then applied to that widget's zone; metadata for a
+ * filtered widget is discarded rather than leaking to the next widget.
+ */
+class PolyphonicUI : public GenericUI {
+
+    public:
+
+        enum class Mode {
+            kControls,
+            kBargraphs
+        };
+
+    private:
+
+        UI* fUI;
+        Mode fMode;
+        std::vector<std::pair<std::string, std::string>> fMetadata;
+
+        void clearMetadata()
         {
-            insertMap(buildPath(label), zone);
-        }
-        void addVerticalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT fmin, FAUSTFLOAT fmax)
-        {
-            insertMap(buildPath(label), zone);
+            fMetadata.clear();
         }
 
+        void applyMetadata(FAUSTFLOAT* zone)
+        {
+            for (const auto& it : fMetadata) {
+                fUI->declare(zone, it.first.c_str(), it.second.c_str());
+            }
+            clearMetadata();
+        }
+
+    public:
+
+        PolyphonicUI(UI* ui, Mode mode)
+        : fUI(ui), fMode(mode)
+        {}
+
+        void openTabBox(const char* label) { fUI->openTabBox(label); }
+        void openHorizontalBox(const char* label) { fUI->openHorizontalBox(label); }
+        void openVerticalBox(const char* label) { fUI->openVerticalBox(label); }
+        void closeBox() { fUI->closeBox(); }
+
+        void addButton(const char* label, FAUSTFLOAT* zone)
+        {
+            if (fMode == Mode::kControls) {
+                applyMetadata(zone);
+                fUI->addButton(label, zone);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addCheckButton(const char* label, FAUSTFLOAT* zone)
+        {
+            if (fMode == Mode::kControls) {
+                applyMetadata(zone);
+                fUI->addCheckButton(label, zone);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addVerticalSlider(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+        {
+            if (fMode == Mode::kControls) {
+                applyMetadata(zone);
+                fUI->addVerticalSlider(label, zone, init, min, max, step);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addHorizontalSlider(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+        {
+            if (fMode == Mode::kControls) {
+                applyMetadata(zone);
+                fUI->addHorizontalSlider(label, zone, init, min, max, step);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addNumEntry(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+        {
+            if (fMode == Mode::kControls) {
+                applyMetadata(zone);
+                fUI->addNumEntry(label, zone, init, min, max, step);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addHorizontalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+        {
+            if (fMode == Mode::kBargraphs) {
+                applyMetadata(zone);
+                fUI->addHorizontalBargraph(label, zone, min, max);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addVerticalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+        {
+            if (fMode == Mode::kBargraphs) {
+                applyMetadata(zone);
+                fUI->addVerticalBargraph(label, zone, min, max);
+            } else {
+                clearMetadata();
+            }
+        }
+
+        void addSoundfile(const char* label, const char* filename, Soundfile** sf_zone)
+        {
+            clearMetadata();
+            if (fMode == Mode::kControls) {
+                fUI->addSoundfile(label, filename, sf_zone);
+            }
+        }
+
+        void declare(FAUSTFLOAT* zone, const char* key, const char* value)
+        {
+            if (zone) {
+                fMetadata.emplace_back(key, value);
+            } else {
+                fUI->declare(zone, key, value);
+            }
+        }
 };
 
 /**
@@ -169,6 +313,7 @@ struct dsp_voice : public MapUI, public decorator_dsp {
     int fCurNote;                       // Current playing note pitch
     int fNextNote;                      // In kLegatoVoice state, next note to play
     int fNextVel;                       // In kLegatoVoice state, next velocity to play
+    int fChannel;                       // MIDI channel in [0..15] of the current note (of the next one in kLegatoVoice state)
     int fDate;                          // KeyOn date
     FAUSTFLOAT fLevel;                  // Last audio block level
     std::vector<std::string> fGatePath; // Paths of 'gate' control
@@ -188,6 +333,7 @@ struct dsp_voice : public MapUI, public decorator_dsp {
         dsp->buildUserInterface(this);
         fCurNote = kFreeVoice;
         fNextNote = fNextVel = -1;
+        fChannel = 0;
         fLevel = FAUSTFLOAT(0);
         fDate = 0;
         extractPaths(fGatePath, fFreqPath, fGainPath);
@@ -265,6 +411,7 @@ struct dsp_voice : public MapUI, public decorator_dsp {
         decorator_dsp::instanceClear();
         fCurNote = kFreeVoice;
         fNextNote = fNextVel = -1;
+        fChannel = 0;
         fLevel = FAUSTFLOAT(0);
         fDate = 0;
     }
@@ -350,6 +497,17 @@ struct dsp_voice_group {
         fVoiceTable.push_back(voice);
     }
         
+    // Return the number of voices still sounding: playing, in their release or in legato.
+    // Exact on the audio thread; an indication only when read from another thread.
+    int getNumActiveVoices() const
+    {
+        int count = 0;
+        for (size_t i = 0; i < fVoiceTable.size(); i++) {
+            count += (fVoiceTable[i]->fCurNote != kFreeVoice);
+        }
+        return count;
+    }
+
     // Clear all voices from the group
     void clearVoices()
     {
@@ -384,7 +542,16 @@ struct dsp_voice_group {
             // Grouped voices UI
             ui_interface->openVerticalBox("Voices");
             ui_interface->addButton("Panic", &fPanic);
-            fVoiceGroup->buildUserInterface(ui_interface);
+
+            // First pass: publish active widgets through proxy zones. GroupUI
+            // copies each host value from those zones to all real voices.
+            PolyphonicUI controls(ui_interface, PolyphonicUI::Mode::kControls);
+            fVoiceGroup->buildUserInterface(&controls);
+
+            // Second pass: publish passive widgets through one real voice.
+            // Its bargraph zones are updated by compute(); proxy zones are not.
+            PolyphonicUI bargraphs(ui_interface, PolyphonicUI::Mode::kBargraphs);
+            fVoiceTable[0]->buildUserInterface(&bargraphs);
             ui_interface->closeBox();
 
             // If not grouped, also add individual voices UI
@@ -481,6 +648,16 @@ class dsp_poly : public decorator_dsp, public midi, public JSONControl {
         }
     #endif
     
+        // Polyphonic API
+    
+        // Terminate all active voices, gently or immediately (depending of 'hard' value)
+        virtual void allNotesOff(bool hard = false) {}
+    
+        // Return the number of voices still sounding (see dsp_voice_group::getNumActiveVoices),
+        // available to hosts that only hold a dsp_poly, like faustwasm IFaustPolyWebAudioDsp
+        virtual int getNumActiveVoices() { return 0; }
+    
+        // MIDI API
         virtual MapUI* keyOn(int channel, int pitch, int velocity)
         {
             return midi::keyOn(channel, pitch, velocity);
@@ -535,6 +712,7 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
         FAUSTFLOAT** fOutBuffer;        // Intermediate buffer for output
         midi_interface* fMidiHandler;   // The midi_interface the DSP is connected to
         int fDate;                      // Current date for managing voices
+        FAUSTFLOAT fStopLevel;          // Stop level threshold
     
         // Fade out the audio in the buffer
         void fadeOut(int count, FAUSTFLOAT** outBuffer)
@@ -583,6 +761,11 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
                 }
             }
             
+            // Nothing computed: avoid a division by zero (NaN level would keep the voice alive forever)
+            if (count <= 0 || numOutputs <= 0) {
+                return FAUSTFLOAT(0);
+            }
+            
             // RMS is sqrt of mean of sum of squares across all samples in all channels
             FAUSTFLOAT meanSquare = sumSquares / (count * numOutputs);
             return std::sqrt(meanSquare);
@@ -616,13 +799,15 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
             }
         }
     
-        // Get the index of a voice currently playing a specific pitch
-        int getPlayingVoice(int pitch)
+        // Get the index of a voice currently playing a specific pitch on a specific channel:
+        // the same pitch may be played on several channels at once
+        int getPlayingVoice(int channel, int pitch)
         {
             int voice_playing = kNoVoice;
             int oldest_date_playing = INT_MAX;
             
             for (size_t i = 0; i < fVoiceTable.size(); i++) {
+                if (fVoiceTable[i]->fChannel != channel) continue;
                 int curNote = fVoiceTable[i]->fCurNote;
                 int nextNote = fVoiceTable[i]->fNextNote;
                 if ((curNote == pitch) || ((curNote == kLegatoVoice) && (nextNote == pitch))) {
@@ -681,16 +866,20 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
             
             // Then decide which one to steal
             if (oldest_date_release != INT_MAX) {
+            #ifdef POLY_DSP_DEBUG
                 fprintf(stderr, "Steal release voice : voice_date = %d cur_date = %d voice = %d \n",
                         fVoiceTable[voice_release]->fDate,
                         fDate,
                         voice_release);
+            #endif
                 return allocVoice(voice_release, kLegatoVoice);
             } else if (oldest_date_playing != INT_MAX) {
+            #ifdef POLY_DSP_DEBUG
                 fprintf(stderr, "Steal playing voice : voice_date = %d cur_date = %d voice = %d \n",
                         fVoiceTable[voice_playing]->fDate,
                         fDate,
-                        voice_release);
+                        voice_playing);
+            #endif
                 return allocVoice(voice_playing, kLegatoVoice);
             } else {
                 assert(false);
@@ -729,16 +918,29 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
          * @param group - if true, voices are not individually accessible, a global "Voices" tab will automatically dispatch
          *                a given control on all voices, assuming GUI::updateAllGuis() is called.
          *                If false, all voices can be individually controlled.
-         *
+         * @param stoplevel - level under which a released voice is freed, as a linear amplitude (10^(dB/20)).
+         *                    It is compared to the RMS level of the voice, measured on each computed block
+         *                    over all its output channels. Defaults to VOICE_STOP_LEVEL (-90 dB).
+         *                    Accepted range is ]0, 0.01], that is up to -40 dB included: any other value
+         *                    is rejected with a message, and the default is used.
          */
         mydsp_poly(::dsp* dsp,
                    int nvoices,
                    bool control = false,
-                   bool group = true)
+                   bool group = true,
+                   FAUSTFLOAT stoplevel = VOICE_STOP_LEVEL)
         : dsp_voice_group(panic, this, control, group), dsp_poly(dsp) // dsp parameter is deallocated by ~dsp_poly
         {
             fDate = 0;
             fMidiHandler = nullptr;
+
+            // Verify and set stop level.  A -40dB bound should cover all practical cases
+            if (!std::isfinite(stoplevel) || stoplevel <= FAUSTFLOAT(0) || stoplevel > FAUSTFLOAT(0.01)) {
+                fprintf(stderr, "Invalid stop level %g, using default\n", double(stoplevel));
+                fStopLevel = VOICE_STOP_LEVEL;
+            } else {
+                fStopLevel = stoplevel;
+            }
 
             // Create voices
             assert(nvoices > 0);
@@ -841,7 +1043,7 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
 
         virtual mydsp_poly* clone()
         {
-            return new mydsp_poly(fDSP->clone(), int(fVoiceTable.size()), fVoiceControl, fGroupControl);
+            return new mydsp_poly(fDSP->clone(), int(fVoiceTable.size()), fVoiceControl, fGroupControl, fStopLevel);
         }
 
         void compute(int count, FAUSTFLOAT** inputs, FAUSTFLOAT** outputs)
@@ -868,7 +1070,7 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
                         voice->compute(count, inputs, fMixBuffer);
                         // Mix it in result
                         voice->fLevel = mixCheckVoice(count, fMixBuffer, fOutBuffer);
-                        if ((voice->fCurNote == kReleaseVoice) && (voice->fLevel < VOICE_STOP_LEVEL)) {
+                        if ((voice->fCurNote == kReleaseVoice) && (voice->fLevel < fStopLevel)) {
                             voice->fCurNote = kFreeVoice;
                         }
                     }
@@ -891,11 +1093,27 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
         }
     
         // Terminate all active voices, gently or immediately (depending of 'hard' value)
-        void allNotesOff(bool hard = false)
+        virtual void allNotesOff(bool hard = false)
         {
             for (size_t i = 0; i < fVoiceTable.size(); i++) {
                 fVoiceTable[i]->keyOff(hard);
             }
+        }
+    
+        // Terminate the active voices started on 'channel' in [0..15]
+        void channelNotesOff(int channel, bool hard = false)
+        {
+            for (size_t i = 0; i < fVoiceTable.size(); i++) {
+                if ((fVoiceTable[i]->fChannel == channel) && (fVoiceTable[i]->fCurNote != kFreeVoice)) {
+                    fVoiceTable[i]->keyOff(hard);
+                }
+            }
+        }
+
+        // Both base classes declare it: the dsp_poly interface gets the dsp_voice_group count
+        virtual int getNumActiveVoices()
+        {
+            return dsp_voice_group::getNumActiveVoices();
         }
  
         // Additional polyphonic API
@@ -906,13 +1124,15 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
 
         void deleteVoice(MapUI* voice)
         {
-            auto it = find(fVoiceTable.begin(), fVoiceTable.end(), reinterpret_cast<dsp_voice*>(voice));
+            auto it = find(fVoiceTable.begin(), fVoiceTable.end(), static_cast<dsp_voice*>(voice));
             if (it != fVoiceTable.end()) {
                 dsp_voice* voice = *it;
                 voice->keyOff();
                 voice->reset();
             } else {
+            #ifdef POLY_DSP_DEBUG
                 fprintf(stderr, "Voice not found\n");
+            #endif
             }
         }
 
@@ -921,6 +1141,7 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
         {
             if (checkPolyphony()) {
                 int voice = getFreeVoice();
+                fVoiceTable[voice]->fChannel = channel;
                 fVoiceTable[voice]->keyOn(pitch, velocity, fVoiceTable[voice]->fCurNote == kLegatoVoice);
                 return fVoiceTable[voice];
             } else {
@@ -931,19 +1152,26 @@ class mydsp_poly : public dsp_voice_group, public dsp_poly {
         void keyOff(int channel, int pitch, int velocity = 127)
         {
             if (checkPolyphony()) {
-                int voice = getPlayingVoice(pitch);
+                int voice = getPlayingVoice(channel, pitch);
                 if (voice != kNoVoice) {
                     fVoiceTable[voice]->keyOff();
                 } else {
+                #ifdef POLY_DSP_DEBUG
                     fprintf(stderr, "Playing pitch = %d not found\n", pitch);
+                #endif
                 }
             }
         }
 
         void ctrlChange(int channel, int ctrl, int value)
         {
-            if (ctrl == ALL_NOTES_OFF || ctrl == ALL_SOUND_OFF) {
-                allNotesOff();
+            // Channel mode messages only concern the voices started on their channel
+            if (ctrl == ALL_NOTES_OFF) {
+                // Release the voices
+                channelNotesOff(channel, false);
+            } else if (ctrl == ALL_SOUND_OFF) {
+                // Mute the voices immediately, whatever their release time
+                channelNotesOff(channel, true);
             }
         }
 
@@ -968,6 +1196,18 @@ class dsp_poly_effect : public dsp_poly {
         virtual ~dsp_poly_effect()
         {
             // dsp_poly_effect is also a decorator_dsp, which will free fPolyDSP
+        }
+    
+        // Polyphonic API
+        void allNotesOff(bool hard = false)
+        {
+            fPolyDSP->allNotesOff(hard);
+        }
+    
+        // The voices are in fPolyDSP: without this, the dsp_poly default would always return 0
+        int getNumActiveVoices()
+        {
+            return fPolyDSP->getNumActiveVoices();
         }
     
         // MIDI API
@@ -1039,9 +1279,11 @@ struct dsp_poly_factory : public dsp_factory {
    
     std::string getEffectCode(const std::string& dsp_content)
     {
+        // 'adaptor' connects the process outputs to the effect inputs: split (<:) when the effect has
+        // at least as many inputs, merge (:>) otherwise, so one count must be a multiple of the other
         std::stringstream effect_code;
-        effect_code << "adapt(1,1) = _; adapt(2,2) = _,_; adapt(1,2) = _ <: _,_; adapt(2,1) = _,_ :> _;";
-        effect_code << "adaptor(F,G) = adapt(outputs(F),inputs(G)); dsp_code = environment{ " << dsp_content << " };";
+        effect_code << "bus(n) = par(i,n,_); adapt(1,n,m) = bus(n) <: bus(m); adapt(0,n,m) = bus(n) :> bus(m);";
+        effect_code << "adaptor(F,G) = adapt(outputs(F) <= inputs(G), outputs(F), inputs(G)); dsp_code = environment{ " << dsp_content << " };";
         effect_code << "process = adaptor(dsp_code.process, dsp_code.effect) : dsp_code.effect;";
         return effect_code.str();
     }
@@ -1065,8 +1307,10 @@ struct dsp_poly_factory : public dsp_factory {
      *                a given control on all voices, assuming GUI::updateAllGuis() is called.
      *                If false, all voices can be individually controlled.
      * @param is_double - if true, internally allocated DSPs will be adapted to receive 'double' samples.
+     * @param stoplevel - level under which a released voice is freed, as a linear amplitude (10^(dB/20)),
+     *                    see the mydsp_poly constructor. Defaults to VOICE_STOP_LEVEL (-90 dB).
      */
-    dsp_poly* createPolyDSPInstance(int nvoices, bool control, bool group, bool is_double = false)
+    dsp_poly* createPolyDSPInstance(int nvoices, bool control, bool group, bool is_double = false, FAUSTFLOAT stoplevel = VOICE_STOP_LEVEL)
     {
         if (nvoices == -1) {
             // Get 'nvoices' from the metadata declaration
@@ -1076,7 +1320,7 @@ struct dsp_poly_factory : public dsp_factory {
             MidiMeta::analyse(dsp, midi, midi_sync, nvoices);
             delete dsp;
         }
-        dsp_poly* dsp_poly = new mydsp_poly(adaptDSP(fProcessFactory->createDSPInstance(), is_double), nvoices, control, group);
+        dsp_poly* dsp_poly = new mydsp_poly(adaptDSP(fProcessFactory->createDSPInstance(), is_double), nvoices, control, group, stoplevel);
         if (fEffectFactory) {
             // the 'dsp_poly' object has to be controlled with MIDI, so kept separated from new dsp_sequencer(...) object
             return new dsp_poly_effect(dsp_poly, new dsp_sequencer(dsp_poly, adaptDSP(fEffectFactory->createDSPInstance(), is_double)));

@@ -906,8 +906,12 @@ class TestInterval:
             s.set_interval(Interval(0.0, 1.0, 0))
 
     def test_get_interval_normalized(self):
-        """Input range is [-1, 1], so input*0.5 + 0.5 spans [0, 1]."""
-        s = sig_add(sig_mul(sig_input(0), sig_real(0.5)), sig_real(0.5))
+        """Slider range is [-1, 1], so x*0.5 + 0.5 spans [0, 1].
+
+        Not sig_input: since Faust 2.95 audio inputs have an unbounded interval.
+        """
+        x = sig_hslider("x", sig_real(0.0), sig_real(-1.0), sig_real(1.0), sig_real(0.1))
+        s = sig_add(sig_mul(x, sig_real(0.5)), sig_real(0.5))
         iv = simplify_to_normal_form(s).get_interval()
         assert (iv.low, iv.high) == (0.0, 1.0)
 
@@ -925,6 +929,13 @@ class TestInterval:
         n.set_interval(Interval(-4.0, 4.0, -10))
         iv = n.get_interval()
         assert (iv.low, iv.high, iv.lsb) == (-4.0, 4.0, -10)
+
+    def test_vector_normal_form_typed(self):
+        sv = SignalVector()
+        sv.add(sig_int(3))
+        sv.add(sig_mul(sig_input(0), sig_real(2.0)))
+        natures = [s.get_nature() for s in simplify_to_normal_form2(sv)]
+        assert natures == [SType.kSInt, SType.kSReal]
 
 
 # ---------------------------------------------------------------------------

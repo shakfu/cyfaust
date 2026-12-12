@@ -26,11 +26,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ### Changed
 
+- Built against Faust 2.95.5 (was 2.88.0). Audio inputs now have an unbounded interval, not [-1, 1], so `get_interval()` on a signal derived from `sig_input` reports `(-inf, inf)`. Upstream made this change so constant folding cannot remove a limiter that depends on the input range.
+
 - An `InterpreterDsp` instance, created or cloned, now owns its C++ pointer and keeps its factory alive. Before, the factory owned its instances and the instance held only a weakref. So `create_dsp_factory_from_string(...).create_dsp_instance()` returned an instance freed as soon as the temporary factory was collected. The factory tracks live instances in a C++ set of borrowed pointers, not a Python set: a strong set would form a cycle with the instance, and the GC can clear a `WeakSet` before the factory's `__dealloc__` reads it.
 
 - `RtAudioDriver.set_dsp()` keeps the instance alive while the driver holds it.
 
+- Upgraded the dev dependency `nh3` to 0.3.8 in `uv.lock`. Version 0.3.2 had no free-threaded 3.15 wheel, and its source build fails under PyO3 0.27.
+
 ### Fixed
+
+- `simplify_to_normal_form()` and `simplify_to_normal_form2()` return the normalized signals themselves. Before, libfaust wrapped each one in a one-element list. Since Faust 2.95, the type annotation pass skips list nodes, so `get_interval()` and `get_nature()` raised on the result. A side effect: `to_string()` no longer prints the outer parentheses.
 
 - `InterpreterDsp` methods on a freed instance raise `RuntimeError` instead of segfaulting. `delete_all_dsp_factories()` left each instance pointing into a destroyed factory, so even a non-NULL pointer was unsafe. It now frees live instances first, so a NULL check covers both it and `delete()`.
 

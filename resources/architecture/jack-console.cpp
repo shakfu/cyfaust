@@ -11,16 +11,16 @@
  Copyright (C) 2003-2019 GRAME, Centre National de Creation Musicale
  ---------------------------------------------------------------------
  This Architecture section is free software; you can redistribute it
- and/or modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 3 of
+ and/or modify it under the terms of the GNU Lesser General Public License
+ as published by the Free Software Foundation; either version 2.1 of
  the License, or (at your option) any later version.
  
  This program is distributed in the hope that it will be useful,
  but WITHOUT ANY WARRANTY; without even the implied warranty of
  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
+ GNU Lesser General Public License for more details.
  
- You should have received a copy of the GNU General Public License
+ You should have received a copy of the GNU Lesser General Public License
  along with this program; If not, see <http://www.gnu.org/licenses/>.
  
  EXCEPTION : As a special exception, you may create a larger work
@@ -35,6 +35,7 @@
 #include <math.h>
 #include <iostream>
 #include <list>
+#include <memory>
 #include <vector>
 
 #include "faust/dsp/timed-dsp.h"
@@ -52,6 +53,10 @@
 
 #ifdef OSCCTRL
 #include "faust/gui/OSCUI.h"
+#endif
+
+#ifdef REMOTECTRL
+#include "faust/gui/RemoteUI.h"
 #endif
 
 #ifdef SOUNDFILE
@@ -181,7 +186,7 @@ int main(int argc, char* argv[])
     DSP->buildUserInterface(&finterface);
     
     if (isopt(argv, "-h") || isopt(argv, "-help")) {
-        cout << argv[0] << " [--nvoices <num>] [--control <0/1>] [--group <0/1>]\n";
+        cout << argv[0] << " [--nvoices <num>] [--midi-channel <1..16>] [--control <0/1>] [--group <0/1>]\n";
         interface.printhelp_init();
     }
  
@@ -209,10 +214,12 @@ int main(int argc, char* argv[])
 #ifdef MIDICTRL
     bool rtmidi = isopt(argv, "--rtmidi");
     
+    // Declared at main scope: the MidiUI keeps using this handler until the end of main
+    std::unique_ptr<rt_midi> rt_midi_handler;
     MidiUI* midiinterface;
     if (rtmidi) {
-        rt_midi midi_handler(name);
-        midiinterface = new MidiUI(&midi_handler);
+        rt_midi_handler.reset(new rt_midi(name));
+        midiinterface = new MidiUI(rt_midi_handler.get());
         printf("RtMidi is used\n");
     } else {
         midiinterface = new MidiUI(&audio);
@@ -220,7 +227,18 @@ int main(int argc, char* argv[])
     }
     
     DSP->buildUserInterface(midiinterface);
+    midiinterface->setChannel(MidiMeta::getChannel(DSP, argv));
     cout << "MIDI is on" << endl;
+#endif
+
+#ifdef REMOTECTRL
+    // Phones, through faust-remote-server: -remote ws://127.0.0.1:<host-port>
+    RemoteUI remoteinterface(name, DSP, argc, argv);
+    DSP->buildUserInterface(&remoteinterface);
+#ifdef MIDICTRL
+    if (rtmidi) remoteinterface.setMidiHandler(rt_midi_handler.get()); else remoteinterface.setMidiHandler(&audio);
+#endif
+    cout << "Remote control is on" << endl;
 #endif
     
     // First restore the state
@@ -241,6 +259,12 @@ int main(int argc, char* argv[])
 #ifdef OSCCTRL
     oscinterface.run();
 #endif
+
+#ifdef REMOTECTRL
+    if (!remoteinterface.run()) {
+        cout << "Remote control: start with -remote ws://127.0.0.1:<faust-remote-server -host-port>" << endl;
+    }
+#endif
     
 #ifdef MIDICTRL
     if (!midiinterface->run()) {
@@ -250,6 +274,10 @@ int main(int argc, char* argv[])
     
     interface.run();
    
+#ifdef REMOTECTRL
+    remoteinterface.stop();
+#endif
+
 #ifdef MIDICTRL
     midiinterface->stop();
 #endif

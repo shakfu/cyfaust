@@ -26,6 +26,7 @@ architecture section is not modified.
 #define __timed_dsp__
 
 #include <set>
+#include <algorithm>
 #include <float.h>
 #include <assert.h>
 
@@ -195,10 +196,14 @@ class timed_dsp : public decorator_dsp {
                 // If needed, convert next_control in samples from begining of the buffer, possible moving to 0 (if negative)
                 if (convert_ts) {
                     next_control.fDate = convertUsecToSample(next_control.fDate);
+                    // Keep future timestamped controls queued for a later callback.
+                    if (next_control.fDate >= count) {
+                        break;
+                    }
                 }
                      
-                // Compute audio slice
-                slice = int(next_control.fDate) - offset;
+                // Compute audio slice, keeping it in the [0, count - offset] range (the control date may be outside the buffer)
+                slice = std::min(std::max(int(next_control.fDate), offset), count) - offset;
                 computeSlice(offset, slice, inputs, outputs);
                 offset += slice;
                

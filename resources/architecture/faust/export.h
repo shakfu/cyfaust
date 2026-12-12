@@ -26,12 +26,12 @@
 #define __export__
 
 // Version as a global string
-#define FAUSTVERSION "2.88.0"
+#define FAUSTVERSION "2.95.5"
 
 // Version as separated [major,minor,patch] values
 #define FAUSTMAJORVERSION 2
-#define FAUSTMINORVERSION 88
-#define FAUSTPATCHVERSION 0
+#define FAUSTMINORVERSION 95
+#define FAUSTPATCHVERSION 5
 
 // Use FAUST_API for code that is part of the external API but is also compiled in faust and libfaust
 // Use LIBFAUST_API for code that is compiled in faust and libfaust
@@ -41,7 +41,9 @@
     #ifdef FAUST_EXE
         #define FAUST_API
         #define LIBFAUST_API
-    #elif FAUST_LIB
+    #elif defined(FAUST_LIB) && !defined(FAUST_STATIC_LIB)
+        // Only the dynamic library exports its API: exporting from the static library would also export
+        // libfaust from every DLL that links it (e.g. plug-ins), and prevent unused code from being removed
         #define FAUST_API __declspec(dllexport)
         #define LIBFAUST_API __declspec(dllexport)
     #else

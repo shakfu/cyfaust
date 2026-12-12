@@ -74,7 +74,9 @@
 #include "faust/gui/SimpleParser.h"
 #include "faust/gui/MetaDataUI.h"
 
-#if defined(HTTPCTRL) && defined(QRCODECTRL)
+// RemoteUI prints its pairing link as a QR code: under faust -i, a header is
+// inlined once, where it first appears, so this condition must cover it too
+#if (defined(HTTPCTRL) && defined(QRCODECTRL)) || defined(REMOTECTRL)
 #include "faust/gui/qrcodegen.h"
 #endif
 
@@ -858,6 +860,15 @@ protected:
     FAUSTFLOAT			fMax;
     FAUSTFLOAT			fStep;
     
+    // The value of the step grid closest to v, min + k*step, within [min, max] (as JuceGUI)
+    FAUSTFLOAT quantize(double v)
+    {
+        if (fStep > 0) {
+            v = fMin + std::round((v - fMin) / fStep) * fStep;
+        }
+        return FAUSTFLOAT(std::max<double>(std::min(fMin, fMax), std::min<double>(std::max(fMin, fMax), v)));
+    }
+
 public:
     
     uiSlider(GUI* ui, FAUSTFLOAT* zone, QAbstractSlider* slider, FAUSTFLOAT cur, FAUSTFLOAT lo, FAUSTFLOAT hi, FAUSTFLOAT step, MetaDataUI::Scale scale)
@@ -865,7 +876,12 @@ public:
     {
         fSlider->setMinimum(0);
         fSlider->setMaximum(10000);
-        //fSlider->setSingleStep(fStep);
+        // With a linear scale, a keyboard or wheel move goes to the next step of the value
+        if (scale == MetaDataUI::kLin && fStep > 0 && fMax > fMin) {
+            fSlider->setSingleStep(std::max<int>(1, int(0.5+10000*fStep/(fMax-fMin))));
+            // Qt bounds a wheel move by the page step, and a page step must reach the next step too
+            fSlider->setPageStep(std::max(fSlider->pageStep(), fSlider->singleStep()));
+        }
         fSlider->setValue(int(0.5+fConverter->faust2ui(fCur)));
         *fZone = fCur;
     }
@@ -885,7 +901,19 @@ public:
     public slots :
     void setValue(int v)
     {
-        modifyZone(fConverter->ui2faust(v));
+        FAUSTFLOAT value = quantize(fConverter->ui2faust(v));
+        bool changed = value != *fZone;
+        modifyZone(value);
+        // The thumb goes to the position of the value, except after a keyboard or wheel move
+        // that does not reach another step yet: the next moves add to it
+        if (changed || fSlider->isSliderDown()) {
+            int position = int(0.5+fConverter->faust2ui(value));
+            if (position != v) {
+                const bool blocked = fSlider->blockSignals(true);
+                fSlider->setValue(position);
+                fSlider->blockSignals(blocked);
+            }
+        }
     }
 };
 
@@ -1668,11 +1696,19 @@ public:
         QDoubleSpinBox* w = new QDoubleSpinBox();
         w->setAlignment(Qt::AlignHCenter);
 #if 1
+        // With a border and NoButtons, some styles (Qt 6 on macOS) still reserve the
+        // (hidden) button area, leaving the inner line edit about 1 pixel wide so the
+        // value is not visible: place the buttons relative to the border and set an
+        // explicit padding so that the line edit gets the whole width.
         w->setStyleSheet(
                          "QDoubleSpinBox {"
                          "border: 2px solid orange;"
                          "border-radius: 5px;"
+                         "padding: 0px 3px;"
                          "font-size: 8pt;"
+                         "}"
+                         "QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {"
+                         "subcontrol-origin: border;"
                          "}"
                          );
 #endif

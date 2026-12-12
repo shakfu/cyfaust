@@ -60,6 +60,8 @@
 
 #define kRadioButtonWidth 100
 #define kRadioButtonHeight 55
+#define kRadioItemHeight 30  // Height of each item of a radio button
+#define kRadioMaxWidth kHSliderWidth  // A horizontal radio button continues its items on a new row past this width
 
 #define kNumEntryWidth 100
 #define kNumEntryHeight 50
@@ -79,6 +81,18 @@
 #define kNameHeight 14
 
 #define kMargin 4
+
+#define kTabOutline 1  // Outline thickness of a uiTabBox (JUCE TabbedComponent default)
+
+// JUCE 8 introduced shaped text measurement; JUCE 9 removed Font::getStringWidth.
+inline int getJuceStringWidth(const juce::String& text)
+{
+#if JUCE_MAJOR_VERSION >= 8
+    return juce::GlyphArrangement::getStringWidthInt(juce::Font(juce::FontOptions()), text);
+#else
+    return juce::Font().getStringWidth(text);
+#endif
+}
 
 /**
  * \brief       Custom LookAndFeel class.
@@ -589,7 +603,7 @@ class uiSlider : public uiComponent, public uiConverter, private juce::Slider::L
             switch (fType) {
                     
                 case HSlider: {
-                    int nameWidth = juce::Font().getStringWidth(getName()) + kMargin * 2;
+                    int nameWidth = getJuceStringWidth(getName()) + kMargin * 2;
                     x = nameWidth;
                     y = 0;
                     width = getWidth() - nameWidth;
@@ -609,7 +623,7 @@ class uiSlider : public uiComponent, public uiConverter, private juce::Slider::L
                     height = kNumEntryHeight;
                     // x position is the top left corner horizontal position of the box
                     // and not the top left of the NumEntry label, so we have to do that
-                    x = (getWidth() - width)/2 + (juce::Font().getStringWidth(getName()) + kMargin)/2;
+                    x = (getWidth() - width)/2 + (getJuceStringWidth(getName()) + kMargin)/2;
                     y = (getHeight() - height)/2;
                     break;
                     
@@ -840,7 +854,7 @@ class uiMenu : public uiComponent, private juce::ComboBox::Listener
                 }
             }
             if (defaultitem > -1) {
-                fComboBox.setSelectedItemIndex(defaultitem - 1);
+                fComboBox.setSelectedItemIndex(defaultitem); // defaultitem is already a 0-based index in fValues
             }
         }
 
@@ -868,6 +882,27 @@ class uiRadioButton : public uiComponent, private juce::Button::Listener
         bool fIsVertical;
         juce::OwnedArray<juce::ToggleButton> fButtons;
         std::vector<double> fValues;
+        std::vector<int> fItemWidths;
+        std::vector<std::pair<size_t, size_t>> fRows;  // [first, last) items of each row
+        int fRowsWidth = 0;                             // Width of the widest row
+
+        /**
+         * Split the items in rows no wider than maxWidth, one item at least per row,
+         * and set the width of the widest row.
+         */
+        void setRows(int maxWidth)
+        {
+            int rowWidth = 0;
+            for (size_t i = 0; i < fItemWidths.size(); i++) {
+                if (fRows.empty() || rowWidth + fItemWidths[i] > maxWidth) {
+                    fRows.push_back({i, i});
+                    rowWidth = 0;
+                }
+                fRows.back().second = i + 1;
+                rowWidth += fItemWidths[i];
+                fRowsWidth = juce::jmax(fRowsWidth, rowWidth);
+            }
+        }
 
     public:
         /**
@@ -906,7 +941,13 @@ class uiRadioButton : public uiComponent, private juce::Button::Listener
                     tb->setTooltip(tooltip);
                     fValues.push_back(v);
                     fButtons.add(tb);
-      
+                    // The LookAndFeel measures the item at its height, plus a margin between items.
+                    // The uiRadioButton is not in the JuceGUI component yet: the default
+                    // LookAndFeel measures, a LookAndFeel_V4 as the one of JuceGUI by default.
+                    tb->setSize(0, kRadioItemHeight);
+                    tb->changeWidthToFitText();
+                    fItemWidths.push_back(tb->getWidth() + kMargin);
+
                     // Check if this item is a good candidate to represent the current value
                     double delta = fabs(cur-v);
                     if (delta < mindelta) {
@@ -919,6 +960,12 @@ class uiRadioButton : public uiComponent, private juce::Button::Listener
             if (defaultbutton) {
                 defaultbutton->setToggleState (true, juce::dontSendNotification);
             }
+
+            // The recommended size fits the items, so that their labels are not cut: side by side,
+            // continued on a new row past kRadioMaxWidth, or one per row for a vertical radio button
+            setRows(fIsVertical ? 0 : kRadioMaxWidth);
+            fTotalWidth = juce::jmax(fTotalWidth, fRowsWidth);
+            fTotalHeight = juce::jmax(fTotalHeight, kNameHeight + int(fRows.size()) * kRadioItemHeight);
         }
      
         virtual void reflectZone() override
@@ -942,18 +989,30 @@ class uiRadioButton : public uiComponent, private juce::Button::Listener
             }
         }
 
-        /** Handle the placement of each juce::ToggleButton everytime the layout size is changed. */
+        /**
+         * Handle the placement of each juce::ToggleButton everytime the layout size is changed.
+         * The items keep their size and their rows under the title, left aligned in a block centered
+         * in the width: stretching them to the space of the radio button would scatter them in a big box.
+         * They are only reduced when the radio button gets less width than its recommended one. The rows
+         * are as high as the items under the title of a one row radio button at its recommended size.
+         */
         virtual void resized() override
         {
-            int width, height;
-            fIsVertical ? (height = (getHeight() - kNameHeight) / fButtons.size()) : (width = getWidth() / fButtons.size());
+            if (fRows.empty()) return;
+            float scale = juce::jmin(1.0f, float(getWidth()) / float(fRowsWidth));
+            int x0 = (getWidth() - juce::roundToInt(float(fRowsWidth) * scale)) / 2;
+            int height = juce::jlimit(0, kRadioButtonHeight - kNameHeight, (getHeight() - kNameHeight) / int(fRows.size()));
 
-            for (size_t i = 0; i < fButtons.size(); i++) {
-                if (fIsVertical) {
-                    fButtons.operator[](int(i))->setBounds(0, int(i) * height + kNameHeight, getWidth(), height);
-                } else {
+            for (size_t row = 0; row < fRows.size(); row++) {
+                // Rounding the item edges rather than the item widths keeps the row in its width
+                int left = 0;
+                for (size_t i = fRows[row].first; i < fRows[row].second; i++) {
+                    int right = left + fItemWidths[i];
+                    int x = x0 + juce::roundToInt(float(left) * scale);
                     // kNameHeight pixels offset for the title
-                    fButtons.operator[](int(i))->setBounds(int(i) * width, kNameHeight, width, getHeight() - kNameHeight);
+                    fButtons[int(i)]->setBounds(x, kNameHeight + int(row) * height,
+                                                x0 + juce::roundToInt(float(right) * scale) - x, height);
+                    left = right;
                 }
             }
         }
@@ -966,11 +1025,13 @@ class uiRadioButton : public uiComponent, private juce::Button::Listener
         }
 
         /** Check which button is checked, and give its "value" to the FAUST module */
-    void buttonClicked(juce::Button* button) override
+        void buttonClicked(juce::Button* button) override
         {
             juce::ToggleButton* checkButton = dynamic_cast<juce::ToggleButton*>(button);
             //std::cout << getName() << " : " << fButtons.indexOf(checkButton) << std::endl;
-            modifyZone(fButtons.indexOf(checkButton));
+            int index = fButtons.indexOf(checkButton);
+            // Give the item "value" (not its index) to the FAUST module, as done in uiMenu
+            if (index >= 0) modifyZone(FAUSTFLOAT(fValues[index]));
         }
     
 };
@@ -985,6 +1046,7 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
     private:
     
         FAUSTFLOAT fLevel;               // Current level of the VU-meter.
+        FAUSTFLOAT fPaintedLevel;        // Level drawn by the last repaint of a linear LED, numerical display or horizontal VU-meter.
         FAUSTFLOAT fMin, fMax;           // Linear range of the VU-meter.
         FAUSTFLOAT fScaleMin, fScaleMax; // Range in dB if needed.
         bool fDB;                        // True if it's a dB VU-meter, false otherwise.
@@ -1079,46 +1141,8 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
          */
         void drawHBargraphDB(juce::Graphics& g, int y, int height)
         {
-            // Drawing Scale
-            g.setFont(9.0f);
-            g.setColour(juce::Colours::white);
-            for (int i = -10; i > fMin; i -= 10) {
-                paintScale(g, i);
-            }
-            for (int i = -6; i < fMax; i += 3)  {
-                paintScale(g, i);
-            }
-            
-            int alpha = 200;
-            FAUSTFLOAT dblevel = dB2Scale(fLevel);
-            
-            // We need to test here every color changing levels, to avoid to mix colors because of the alpha,
-            // and so to start the new color rectangle at the end of the previous one.
-            
-            // Drawing from the minimal range to the current level, or -10dB.
-            g.setColour(juce::Colour((juce::uint8)40, (juce::uint8)160, (juce::uint8)40, (juce::uint8)alpha));
-            g.fillRect(dB2x(fMin), y+1.0f, juce::jmin(dB2x(fLevel)-dB2x(fMin), dB2x(-10)-dB2x(fMin)), (float)height-2);
-            
-            // Drawing from -10dB to the current level, or -6dB.
-            if (dblevel > dB2Scale(-10)) {
-                g.setColour(juce::Colour((juce::uint8)160, (juce::uint8)220, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(dB2x(-10), y+1.0f, juce::jmin(dB2x(fLevel)-dB2x(-10), dB2x(-6)-dB2x(-10)), (float)height-2);
-            }
-            // Drawing from -6dB to the current level, or -3dB.
-            if (dblevel > dB2Scale(-6)) {
-                g.setColour(juce::Colour((juce::uint8)220, (juce::uint8)220, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(dB2x(-6), y+1.0f, juce::jmin(dB2x(fLevel)-dB2x(-6), dB2x(-3)-dB2x(-6)), (float)height-2);
-            }
-            // Drawing from -3dB to the current level, or 0dB.
-            if (dblevel > dB2Scale(-3)) {
-                g.setColour(juce::Colour((juce::uint8)240, (juce::uint8)160, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(dB2x(-3), y+1.0f, juce::jmin(dB2x(fLevel)-dB2x(-3), dB2x(0)-dB2x(-3)), (float)height-2);
-            }
-            // Drawing from 0dB to the current level, or the max range.
-            if (dblevel > dB2Scale(0)) {
-                g.setColour(juce::Colour((juce::uint8)240, (juce::uint8)0, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(dB2x(0), y+1.0f, juce::jmin(dB2x(fLevel)-dB2x(0), dB2x(fMax)-dB2x(0)), (float)height-2);
-            }
+            paintScales(g);
+            drawDBBands(g, false, (float)y, (float)height);
         }
         
         /**
@@ -1203,45 +1227,39 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
          */
         void drawVBargraphDB(juce::Graphics& g, int x, int width)
         {
-            // Drawing Scale
-            g.setFont(9.0f);
-            g.setColour(juce::Colours::white);
-            for (int i = -10; i > fMin; i -= 10) {
-                paintScale(g, i);
-            }
-            for (int i = -6; i < fMax; i += 3)  {
-                paintScale(g, i);
-            }
-            
-            int alpha = 200;
-            FAUSTFLOAT dblevel = dB2Scale(fLevel);
-            
-            // We need to test here every color changing levels, to avoid to mix colors because of the alpha,
-            // and so to start the new color rectangle at the end of the previous one.
-            
-            // Drawing from the minimal range to the current level, or -10dB.
-            g.setColour(juce::Colour((juce::uint8)40, (juce::uint8)160, (juce::uint8)40, (juce::uint8)alpha));
-            g.fillRect(x+1.0f, juce::jmax(dB2y(fLevel), dB2y(-10)), (float)width-2, dB2y(fMin)-juce::jmax(dB2y(fLevel), dB2y(-10)));
-            
-            // Drawing from -10dB to the current level, or -6dB.
-            if (dblevel > dB2Scale(-10)) {
-                g.setColour(juce::Colour((juce::uint8)160, (juce::uint8)220, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(x+1.0f, juce::jmax(dB2y(fLevel), dB2y(-6)), (float)width-2, dB2y(-10)-juce::jmax(dB2y(fLevel), dB2y(-6)));
-            }
-            // Drawing from -6dB to the current level, or -3dB.
-            if (dblevel > dB2Scale(-6)) {
-                g.setColour(juce::Colour((juce::uint8)220, (juce::uint8)220, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(x+1.0f, juce::jmax(dB2y(fLevel), dB2y(-3)), (float)width-2, dB2y(-6)-juce::jmax(dB2y(fLevel), dB2y(-3)));
-            }
-            // Drawing from -3dB to the current level, or 0dB.
-            if (dblevel > dB2Scale(-3)) {
-                g.setColour(juce::Colour((juce::uint8)240, (juce::uint8)160, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(x+1.0f, juce::jmax(dB2y(fLevel), dB2y(0)), (float)width-2, dB2y(-3)-juce::jmax(dB2y(fLevel), dB2y(0)));
-            }
-            // Drawing from 0dB to the current level, or the maximum range.
-            if (dblevel > dB2Scale(0)) {
-                g.setColour(juce::Colour((juce::uint8)240, (juce::uint8)0, (juce::uint8)20, (juce::uint8)alpha));
-                g.fillRect(x+1.0f, juce::jmax(dB2y(fLevel), dB2y(fMax)), (float)width-2, dB2y(0)-juce::jmax(dB2y(fLevel), dB2y(fMax)));
+            paintScales(g);
+            drawDBBands(g, true, (float)x, (float)width);
+        }
+
+        /**
+         * Draw the colour bands of a dB VU-meter, from fMin to the current level: green below
+         * -10dB, then -6dB, -3dB, 0dB and red above. Each band is restricted to the range of the
+         * VU-meter, so that a range that does not span these levels is not drawn out of its frame.
+         *
+         * \param   g           JUCE graphics context, used to draw components or images.
+         * \param   vertical    True for a vertical VU-meter, false for an horizontal one.
+         * \param   pos         x coordinate of a vertical VU-meter, y coordinate of an horizontal one.
+         * \param   size        Width of a vertical VU-meter, height of an horizontal one.
+         */
+        void drawDBBands(juce::Graphics& g, bool vertical, float pos, float size)
+        {
+            static const juce::uint8 colours[5][3] = {
+                {40, 160, 40}, {160, 220, 20}, {220, 220, 20}, {240, 160, 20}, {240, 0, 20}
+            };
+            const FAUSTFLOAT limits[6] = {fMin, -10, -6, -3, 0, fMax};
+
+            // Each band starts at the end of the previous one, so that colours are not mixed by the alpha.
+            for (int i = 0; i < 5; i++) {
+                FAUSTFLOAT lo = juce::jmax(limits[i], fMin);
+                FAUSTFLOAT hi = juce::jmin(limits[i+1], fMax, fLevel);
+                if (hi > lo) {
+                    g.setColour(juce::Colour(colours[i][0], colours[i][1], colours[i][2], (juce::uint8)200));
+                    if (vertical) {
+                        g.fillRect(pos+1.0f, (float)dB2y(hi), size-2, (float)(dB2y(lo)-dB2y(hi)));
+                    } else {
+                        g.fillRect((float)dB2x(lo), pos+1.0f, (float)(dB2x(hi)-dB2x(lo)), size-2);
+                    }
+                }
             }
         }
         
@@ -1260,7 +1278,7 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
             
             // Drawing from the minimal range to the current level, or 20% of the VU-meter.
             g.setColour(c.brighter());
-            g.fillRect(x+1.0f, juce::jmax(lin2y(fLevel), lin2y(0.2)), (float)width-2, lin2y(fMin)-juce::jmax(lin2y(fLevel), lin2y(0.2)));
+            g.fillRect(x+1.0f, juce::jmax(lin2y(fLevel), lin2y(0.2)), (float)width-2, lin2y(0)-juce::jmax(lin2y(fLevel), lin2y(0.2)));
             
             // Drawing from 20% of the VU-meter to the current level, or 90% of the VU-meter.
             if (fLevel > 0.2f) {
@@ -1271,7 +1289,7 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
             // Drawing from 90% of the VU-meter to the current level, or the maximum range.
             if (fLevel > 0.9f) {
                 g.setColour(c.darker());
-                g.fillRect(x+1.0f, juce::jmax(lin2y(fLevel), lin2y(fMax)), (float)width-2, lin2y(0.9)-juce::jmax(lin2y(fLevel), lin2y(fMax)));
+                g.fillRect(x+1.0f, juce::jmax(lin2y(fLevel), lin2y(1)), (float)width-2, lin2y(0.9)-juce::jmax(lin2y(fLevel), lin2y(1)));
             }
         }
         
@@ -1403,6 +1421,22 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
             return treshold + w - w*(s1-sx)/(s1-s0);
         }
         
+        /**
+         * Write the dB levels of the scale that are strictly inside the VU-Meter range: a level
+         * written at either end would be drawn partly out of the frame.
+         */
+        void paintScales(juce::Graphics& g)
+        {
+            g.setFont(9.0f);
+            g.setColour(juce::Colours::white);
+            for (int i = -10; i > fMin; i -= 10) {
+                if (i < fMax) paintScale(g, i);
+            }
+            for (int i = -6; i < fMax; i += 3) {
+                if (i > fMin) paintScale(g, i);
+            }
+        }
+
         /** Write the different level included in the VU-Meter range. */
         void paintScale(juce::Graphics& g, float num)
         {
@@ -1435,7 +1469,9 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
             if (fDB) {
                 fLevel = range(rawLevel);
             } else {
-                fLevel = range((rawLevel-fMin)/(fMax-fMin));
+                // A linear level is normalized: 0 at fMin, 1 at fMax (also when fMax < fMin)
+                FAUSTFLOAT level = (fMax != fMin) ? (rawLevel-fMin)/(fMax-fMin) : FAUSTFLOAT(0);
+                fLevel = (level > 1) ? FAUSTFLOAT(1) : ((level < 0) ? FAUSTFLOAT(0) : level);
             }
             fLabel.setText(juce::String(rawLevel) + " " + fUnit, juce::dontSendNotification);
         }
@@ -1459,6 +1495,7 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
             : uiComponent(gui, zone, w, h, label), fMin(mini), fMax(maxi), fStyle(style)
         {
             fLevel = 0;         // Initialization of the level
+            fPaintedLevel = 0;
             startTimer(50);     // Launch a timer that trigger a callback every 50ms
             this->fUnit = unit;
             fDB = (unit == "dB");
@@ -1516,24 +1553,22 @@ class uiVUMeter : public uiComponent, public juce::SettableTooltipClient, public
                             break;
                     }
                 } else {
+                    // The linear level is normalized and already kept in [0, 1] by setLevel()
                     switch (fStyle) {
                         case VVUMeter:
-                            if (((int)lin2y(lastLevel) != (int)lin2y(fLevel) && fLevel >= fMin && fLevel <= fMax) || forceRepaint) {
+                            if (((int)lin2y(lastLevel) != (int)lin2y(fLevel)) || forceRepaint) {
                                 repaint();
                             }
                             break;
                         case HVUMeter:
-                            if ((std::abs(lastLevel-fLevel) > 0.01 && fLevel >= fMin && fLevel <= fMax) || forceRepaint) {
-                                repaint();
-                            }
-                            break;
                         case NumDisplay:
-                            if ((std::abs(lastLevel-fLevel) > 0.01 && fLevel >= fMin && fLevel <= fMax) || forceRepaint) {
-                                repaint();
-                            }
-                            break;
                         case Led:
-                            if (((int)lastLevel != (int)fLevel && fLevel >= fMin && fLevel <= fMax) || forceRepaint) {
+                            // Compare with the level drawn last, not with the previous sample, so that a
+                            // slow change is drawn too; the ends of the range are always drawn exactly.
+                            if (std::abs(fPaintedLevel-fLevel) > 0.01
+                                || (fLevel != fPaintedLevel && (fLevel == 0 || fLevel == 1))
+                                || forceRepaint) {
+                                fPaintedLevel = fLevel;
                                 repaint();
                             }
                             break;
@@ -1599,45 +1634,54 @@ public:
     uiTabBox(juce::String label):uiBase(),juce::TabbedComponent(juce::TabbedButtonBar::TabsAtTop)
     {
         setName(label);
+        // Set explicitly, since TabbedComponent has no getter for it, and setRecommendedSize needs it
+        setOutline(kTabOutline);
     }
     
     /**
-     * Initialize all his child ratios (1 uiBox per tabs), the LookAndFeel
-     * and the uiTabBox size to fit the biggest of its child.
+     * Initialize the uiTabBox ratios in its parent box, then its child ratios (1 uiBox per tabs).
+     * The uiTabBox size has already been computed by setRecommendedSize.
      */
     void init(juce::Component* comp = nullptr) override
     {
+        // Without its own ratios, the uiTabBox would take all the space of its parent box,
+        // and the widgets that follow it in this box would get none
+        uiBase::init(this);
+
         for (int i = 0; i < getNumTabs(); i++) {
-            Component* comp = getTabContentComponent(i);
-            uiBase* base_comp = dynamic_cast<uiBase*>(comp);
-            base_comp->init(comp);
-            
-            // The TabbedComponent size should be as big as its bigger child's dimension, done here
-            fTotalWidth = juce::jmax(fTotalWidth, base_comp->getTotalWidth());
-            fTotalHeight = juce::jmax(fTotalHeight, base_comp->getTotalHeight());
+            Component* tab_comp = getTabContentComponent(i);
+            uiBase* base_comp = dynamic_cast<uiBase*>(tab_comp);
+            base_comp->init(tab_comp);
         }
-        
-        fTotalHeight += 30;  // 30 height for the TabBar.
     }
     
     void setRecommendedSize() override
     {
+        // Initialized each time, so that a second call (for a uiTabBox in a uiTabBox) gives the same size
+        fDisplayRectWidth = fDisplayRectHeight = 0;
+
         for (int i = 0; i < getNumTabs(); i++) {
             uiBase* comp = dynamic_cast<uiBase*>(getTabContentComponent(i));
             comp->setRecommendedSize();
             
             // The TabbedComponent size should be as big as its bigger child's dimension, done here
-            fTotalWidth = juce::jmax(fTotalWidth, comp->getTotalWidth());
-            fTotalHeight = juce::jmax(fTotalHeight, comp->getTotalHeight());
+            fDisplayRectWidth = juce::jmax(fDisplayRectWidth, comp->getTotalWidth());
+            fDisplayRectHeight = juce::jmax(fDisplayRectHeight, comp->getTotalHeight());
         }
-        
-        fTotalHeight += 30;  // 30 height for the TabBar
+
+        // TabbedComponent gives its tabs its bounds less the TabBar and the outline,
+        // which is drawn on every side but the TabBar one (the top)
+        fTotalWidth = fDisplayRectWidth + 2 * kTabOutline;
+        fTotalHeight = fDisplayRectHeight + getTabBarDepth() + kTabOutline;
     }
     
     void add(Component* comp) override
     {
         // Name of the component is moved in Tab (so removed from component)
-        juce::TabbedComponent::addTab(comp->getName(), juce::Colours::white, comp, true);
+        // As in uiBox, only the containers are deleted with the uiTabBox: a widget placed directly
+        // in a tab is deleted by the uiItem mechanism, and would otherwise be deleted twice
+        bool isWidget = (dynamic_cast<uiComponent*>(comp) != nullptr);
+        juce::TabbedComponent::addTab(comp->getName(), juce::Colours::white, comp, !isWidget);
         comp->setName("");
     }
     
@@ -1814,7 +1858,9 @@ class uiBox : public uiBase, public juce::Component
         void paint(juce::Graphics& g) override
         {
             // Fill the box background in gray shades
-            g.setColour(juce::Colours::black.withAlpha(0.5f)); // 0.05, used until 2023-08-5, is not readable on the Mac
+            // Light, as the texts are dark (see JuceGUI::fLaf): 0.5, used to make the white texts of
+            // the dark colour scheme readable, made the black names unreadable in the inner boxes
+            g.setColour(juce::Colours::black.withAlpha(0.1f));
             g.fillRect(getLocalBounds());
 
             // Display the name if it's needed
@@ -1841,7 +1887,9 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
         uiBase* fCurrentBox = nullptr;   // Current box used in buildUserInterface logic.
         
         int fRadioGroupID;               // In case of radio buttons.
-        std::unique_ptr<juce::LookAndFeel> fLaf = std::make_unique<juce::LookAndFeel_V4>();
+        // JuceGUI draws its own texts in black, on light gray boxes, white tabs and white value
+        // windows: the JUCE widgets use the light colour scheme, so that their texts are dark too
+        std::unique_ptr<juce::LookAndFeel> fLaf = std::make_unique<juce::LookAndFeel_V4>(juce::LookAndFeel_V4::getLightColourScheme());
     
         /** Add generic box to the user interface. */
         void openBox(uiBase* box)
@@ -1873,19 +1921,14 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
             std::vector<std::string> names;
             std::vector<double> values;
             parseMenuList(mdescr, names, values); // Set names and values vectors
-            
-            // and not just n checkButtons :
-            // TODO : check currently unused checkButtonWidth...
-            int checkButtonWidth = 0;
-            for (size_t i = 0; i < names.size(); i++) {
-                // Checking the maximum of horizontal space needed to display the radio buttons
-                checkButtonWidth = juce::jmax(juce::Font().getStringWidth(juce::String(names[i])) + 15, checkButtonWidth);
-            }
-            
+
+            // The width of the title: uiRadioButton enlarges it to fit its items
+            int width = getJuceStringWidth(juce::String(label)) + 2 * kMargin;
+
             if (vert) {
-                fCurrentBox->add(new uiRadioButton(this, zone, juce::String(label), kCheckButtonWidth, names.size() * (kRadioButtonHeight - 25) + 25, *zone, min, max, true, names, values, juce::String(fTooltip[zone]), fRadioGroupID++));
+                fCurrentBox->add(new uiRadioButton(this, zone, juce::String(label), width, names.size() * kRadioItemHeight + 25, *zone, min, max, true, names, values, juce::String(fTooltip[zone]), fRadioGroupID++));
             } else {
-                fCurrentBox->add(new uiRadioButton(this, zone, juce::String(label), kCheckButtonWidth, kRadioButtonHeight, *zone, min, max, false, names, values, juce::String(fTooltip[zone]), fRadioGroupID++));
+                fCurrentBox->add(new uiRadioButton(this, zone, juce::String(label), width, kRadioButtonHeight, *zone, min, max, false, names, values, juce::String(fTooltip[zone]), fRadioGroupID++));
             }
         }
         
@@ -1919,6 +1962,11 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
          */
         JuceGUI():fRadioGroupID(1) // fRadioGroupID must start at 1
         {
+            // The light colour scheme draws the empty part of a slider track in white, which is
+            // invisible on a white tab page: it is darkened with translucent black, as the boxes
+            // are, so that it stays visible at every depth of groups
+            fLaf->setColour(juce::Slider::backgroundColourId, juce::Colours::black.withAlpha(0.2f));
+            fLaf->setColour(juce::Slider::rotarySliderOutlineColourId, juce::Colours::black.withAlpha(0.2f));
             setLookAndFeel(fLaf.get());
         }
         
@@ -1971,6 +2019,9 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
             if (fBoxStack.empty()) {
                 // Add root box in JuceGUI component
                 addAndMakeVisible(dynamic_cast<juce::Component*>(fCurrentBox));
+                // The widgets were created outside of JuceGUI, and some JUCE widgets (the text box
+                // of a slider) took their colours from the default LookAndFeel then
+                sendLookAndFeelChange();
                 fCurrentBox->init();
                 // Force correct draw
                 resized();
@@ -1991,7 +2042,7 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
         virtual void addVerticalSlider(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step) override
         {
             if (isHidden(zone)) return;
-            int newWidth = juce::jmax(juce::Font().getStringWidth(juce::String(label)), kVSliderWidth) + kMargin;
+            int newWidth = juce::jmax(getJuceStringWidth(juce::String(label)), kVSliderWidth) + kMargin;
             addSlider(label, zone, init, min, max, step, newWidth, kVSliderHeight, VSlider);
         }
         
@@ -2007,7 +2058,7 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
         {
             if (isHidden(zone)) return;
             // newWidth is his text size, plus the check box size
-            int newWidth = juce::Font().getStringWidth(juce::String(label)) + kCheckButtonWidth;
+            int newWidth = getJuceStringWidth(juce::String(label)) + kCheckButtonWidth;
             fCurrentBox->add(new uiCheckButton(this, zone, newWidth, kCheckButtonHeight, juce::String(label), juce::String(fTooltip[zone])));
         }
         
@@ -2016,7 +2067,7 @@ class JuceGUI : public GUI, public MetaDataUI, public juce::Component
         {
             if (isHidden(zone)) return;
             // kMargin pixels between the slider and his name
-            int newWidth = juce::Font().getStringWidth(juce::String(label)) + kNumEntryWidth + kMargin;
+            int newWidth = getJuceStringWidth(juce::String(label)) + kNumEntryWidth + kMargin;
             fCurrentBox->add(new uiSlider(this, zone, newWidth, kNumEntryHeight, *zone, min, max, step, juce::String(label), juce::String(fUnit[zone]), juce::String(fTooltip[zone]), getScale(zone), NumEntry));
         }
         

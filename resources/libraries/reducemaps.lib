@@ -54,7 +54,7 @@ ba = library("basics.lib");
 declare name "Reduce Library";
 declare author "Yann Orlarey";
 declare copyright "Grame and Yann Orlarey";
-declare version "1.2.0";
+declare version "1.2.2";
 declare license "LicenseRef-LGPL-2.1-or-later-with-Faust-exception"; 
 
 //----------------------------`(rm.)parReduce`--------------------------------
@@ -191,7 +191,8 @@ botReduce(op,n) = par(i,outputs(op),_), botReduce(op,n-1) : op;
 // #### Test
 // ```
 // rm = library("reducemaps.lib");
-// reduce_test = rm.reduce(max, 4, hslider("reduce:input", 0.5, -1, 1, 0.01));
+// os = library("oscillators.lib");
+// reduce_test = os.tosc(440) : rm.reduce(max, 4);
 // ```
 //-----------------------------------------------------------------------------
 reduce(op, n, x) = compute ~ (_,_,_) : (!,!,_)
@@ -224,7 +225,8 @@ reduce(op, n, x) = compute ~ (_,_,_) : (!,!,_)
 // #### Test
 // ```
 // rm = library("reducemaps.lib");
-// reducemap_test = rm.reducemap(+, /(4), 4, hslider("reducemap:input", 0.5, -1, 1, 0.01));
+// os = library("oscillators.lib");
+// reducemap_test = os.tosc(440) : rm.reducemap(+, /(4), 4);
 // ```
 //-----------------------------------------------------------------------------
 reducemap(op, foo, n, x) = compute ~ (_,_,_) : (!,!,_)
@@ -244,7 +246,11 @@ reducemap(op, foo, n, x) = compute ~ (_,_,_) : (!,!,_)
 // #### Usage
 //
 // ```
-// _ : sumn(n) : _ // and likewise maxn, minn, mean, RMS
+// _ : sumn(n) : _
+// _ : maxn(n) : _
+// _ : minn(n) : _
+// _ : mean(n) : _
+// _ : RMS(n) : _
 // ```
 //
 // Where:
@@ -255,11 +261,11 @@ reducemap(op, foo, n, x) = compute ~ (_,_,_) : (!,!,_)
 // ```
 // rm = library("reducemaps.lib");
 // os = library("oscillators.lib");
-// sumn_test = os.osc(440) : rm.sumn(64);
-// maxn_test = os.osc(440) : rm.maxn(64);
-// minn_test = os.osc(440) : rm.minn(64);
-// mean_test = os.osc(440) : rm.mean(64);
-// RMS_test = os.osc(440) : rm.RMS(64);
+// sumn_test = os.tosc(440) : rm.sumn(64);
+// maxn_test = os.tosc(440) : rm.maxn(64);
+// minn_test = os.tosc(440) : rm.minn(64);
+// mean_test = os.tosc(440) : rm.mean(64);
+// RMS_test = os.tosc(440) : rm.RMS(64);
 // ```
 //----------------------------------------------------------
 sumn(n) = reduce(+,n);

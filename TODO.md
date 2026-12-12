@@ -12,6 +12,13 @@
 
 - [ ] Add additional Python debug/validation checks
 
+- [ ] Support free-threaded CPython (3.14t, 3.15t) via conditional compilation. When CMake sees `Py_GIL_DISABLED`, build with the Cython directive `freethreading_compatible=True` and compile in locks guarded by `#ifdef Py_GIL_DISABLED`. Before declaring support:
+  - lock the factory's live-instance set in `interp.pyx`;
+  - call `startMTDSPFactories()` at import, since libfaust's factory lock is opt-in (`compiler/lock_api.hh`);
+  - serialize the box/signal APIs, which share one unlocked global context (`createLibContext`);
+  - add a CI job on a `t` build and a test that compiles factories from several threads.
+  Until then, `.python-version` pins `3.15+gil`; on a `t` build the modules turn the GIL back on at import.
+
 ### cyfaust.box
 
 - [ ] Add thin wrapper classes around `Box` for specific box types

@@ -3495,6 +3495,11 @@ _UNTYPED_SIGNAL = ("signal has no type annotation; "
                    "call simplify_to_normal_form() first")
 
 
+cdef fs.Signal _normal_form(fs.Signal s):
+    # libfaust returns the typed signal wrapped in an untyped cons(sig, nil).
+    return fs.sigBranches(fs.simplifyToNormalForm(s))[0]
+
+
 class signal_context:
     def __enter__(self):
         # Create global compilation context, has to be done first.
@@ -3690,8 +3695,7 @@ cdef class Signal:
 
     def simplify_to_normal_form(self) -> Signal:
         """Simplify a signal to its normal form."""
-        cdef fs.Signal s = fs.simplifyToNormalForm(self.ptr)
-        return Signal.from_ptr(s)
+        return Signal.from_ptr(_normal_form(self.ptr))
 
     def to_string(self, shared: bool = False, max_size: int = 256) -> str:
         """retur this signal printed as a string."""
@@ -5409,8 +5413,7 @@ def simplify_to_normal_form(Signal s) -> Signal:
 
     returns the signal in normal form.
     """
-    cdef fs.Signal _s = fs.simplifyToNormalForm(s.ptr)
-    return Signal.from_ptr(_s)
+    return Signal.from_ptr(_normal_form(s.ptr))
 
 
 
@@ -5428,7 +5431,10 @@ def simplify_to_normal_form2(SignalVector vec) -> SignalVector:
 
     returns the signal vector in normal form.
     """
-    cdef fs.tvec sv = fs.simplifyToNormalForm2(vec.ptr)
+    cdef fs.tvec sv
+    cdef fs.Signal s
+    for s in vec.ptr:
+        sv.push_back(_normal_form(s))
     return SignalVector.from_ptr(sv)
 
 

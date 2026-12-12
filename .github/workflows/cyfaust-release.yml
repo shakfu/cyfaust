@@ -17,6 +17,8 @@ jobs:
         # install on older distros.
         os: [macos-latest, windows-latest]
         py_version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    env:
+      UV_PYTHON: "${{ matrix.py_version }}"  # overrides the local-dev pin in .python-version
 
     steps:
 

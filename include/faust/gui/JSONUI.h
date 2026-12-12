@@ -28,6 +28,7 @@
 #include <vector>
 #include <map>
 #include <string>
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 #include <algorithm>
@@ -41,7 +42,7 @@
 
 /*******************************************************************************
  * JSONUI : Faust User Interface
- * This class produce a complete JSON description of the DSP instance.
+ * This class produces a complete JSON description of the DSP instance.
  *
  * Since 'shortname' can only be computed when all paths have been created,
  * the fAllUI vector is progressively filled with partially built UI items,
@@ -135,6 +136,35 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             }
         }
     
+        // Escape a string so that it can be emitted between double quotes in a JSON document
+        static std::string escapeJSON(const std::string& src)
+        {
+            std::string dst;
+            dst.reserve(src.size());
+            for (size_t i = 0; i < src.size(); i++) {
+                unsigned char c = (unsigned char)src[i];
+                switch (c) {
+                    case '"':  dst += "\\\""; break;
+                    case '\\': dst += "\\\\"; break;
+                    case '\n': dst += "\\n"; break;
+                    case '\r': dst += "\\r"; break;
+                    case '\t': dst += "\\t"; break;
+                    case '\b': dst += "\\b"; break;
+                    case '\f': dst += "\\f"; break;
+                    default:
+                        if (c < 0x20) {
+                            char buf[8];
+                            snprintf(buf, sizeof(buf), "\\u%04x", c);
+                            dst += buf;
+                        } else {
+                            dst += (char)c;
+                        }
+                        break;
+                }
+            }
+            return dst;
+        }
+    
         std::string flatten(const std::string& src) const
         {
             std::string dst;
@@ -158,7 +188,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                 std::string sep = "";
                 for (size_t i = 0; i < fMetaAux.size(); i++) {
                     fUI << sep;
-                    tab(tab_val + 1, fUI); fUI << "{ \"" << fMetaAux[i].first << "\": \"" << fMetaAux[i].second << "\" }";
+                    tab(tab_val + 1, fUI); fUI << "{ \"" << escapeJSON(fMetaAux[i].first) << "\": \"" << escapeJSON(fMetaAux[i].second) << "\" }";
                     sep = ",";
                 }
                 tab(tab_val, fUI); fUI << ((quote) ? "],": "]");
@@ -187,9 +217,10 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                   int size,
                   const PathTableType& path_table,
                   MemoryLayoutType memory_layout,
-                  InstComplexity inst_comp)
+                  InstComplexity inst_comp,
+                  bool extended = false)
         {
-            init(name, filename, inputs, outputs, sr_index, sha_key, dsp_code, version, compile_options, library_list, include_pathnames, size, path_table, memory_layout, inst_comp);
+            init(name, filename, inputs, outputs, sr_index, sha_key, dsp_code, version, compile_options, library_list, include_pathnames, size, path_table, memory_layout, inst_comp, extended);
         }
 
         JSONUIReal(const std::string& name, const std::string& filename, int inputs, int outputs)
@@ -234,6 +265,17 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
         {
             fTab = 1;
             fExtended = extended;
+            
+            // Init may be called multiple times: reset the whole generation state
+            fAllUI.clear();
+            fMetaAux.clear();
+            fJSON.clear();
+            fFullPaths.clear();
+            fFull2Short.clear();
+            fControlsLevel.clear();
+            fUI.clear();
+            fMeta.clear();
+            
             if (fExtended) {
                 fUI << std::setprecision(std::numeric_limits<REAL>::max_digits10);
                 fMeta << std::setprecision(std::numeric_limits<REAL>::max_digits10);
@@ -277,7 +319,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             tab(fTab, fUI); fUI << "{";
             fTab += 1;
             tab(fTab, fUI); fUI << "\"type\": \"" << name << "\",";
-            tab(fTab, fUI); fUI << "\"label\": \"" << label << "\",";
+            tab(fTab, fUI); fUI << "\"label\": \"" << escapeJSON(label) << "\",";
             addMeta(fTab);
             tab(fTab, fUI); fUI << "\"items\": [";
             fCloseUIPar = ' ';
@@ -323,8 +365,8 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             tab(fTab, fUI); fUI << "{";
             fTab += 1;
             tab(fTab, fUI); fUI << "\"type\": \"" << type << "\",";
-            tab(fTab, fUI); fUI << "\"label\": \"" << label << "\",";
-            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << varname << "\","; }
+            tab(fTab, fUI); fUI << "\"label\": \"" << escapeJSON(label) << "\",";
+            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << escapeJSON(varname) << "\","; }
         
             // Generate 'shortname' entry
             tab(fTab, fUI); fUI << "\"shortname\": \"";
@@ -334,10 +376,10 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             fUI.str("");
         
             if (fPathTable.size() > 0) {
-                tab(fTab, fUI); fUI << "\"address\": \"" << path << "\",";
+                tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\",";
                 tab(fTab, fUI); fUI << "\"index\": " << getAddressIndex(path) << ((fMetaAux.size() > 0) ? "," : "");
             } else {
-                tab(fTab, fUI); fUI << "\"address\": \"" << path << "\"" << ((fMetaAux.size() > 0) ? "," : "");
+                tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\"" << ((fMetaAux.size() > 0) ? "," : "");
             }
             addMeta(fTab, false);
             fTab -= 1;
@@ -374,8 +416,8 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             tab(fTab, fUI); fUI << "{";
             fTab += 1;
             tab(fTab, fUI); fUI << "\"type\": \"" << type << "\",";
-            tab(fTab, fUI); fUI << "\"label\": \"" << label << "\",";
-            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << varname << "\","; }
+            tab(fTab, fUI); fUI << "\"label\": \"" << escapeJSON(label) << "\",";
+            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << escapeJSON(varname) << "\","; }
          
             // Generate 'shortname' entry
             tab(fTab, fUI); fUI << "\"shortname\": \"";
@@ -384,7 +426,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             fAllUI.push_back(fUI.str());
             fUI.str("");
         
-            tab(fTab, fUI); fUI << "\"address\": \"" << path << "\",";
+            tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\",";
             if (fPathTable.size() > 0) {
                 tab(fTab, fUI); fUI << "\"index\": " << getAddressIndex(path) << ",";
             }
@@ -439,8 +481,8 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             tab(fTab, fUI); fUI << "{";
             fTab += 1;
             tab(fTab, fUI); fUI << "\"type\": \"" << type << "\",";
-            tab(fTab, fUI); fUI << "\"label\": \"" << label << "\",";
-            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << varname << "\","; }
+            tab(fTab, fUI); fUI << "\"label\": \"" << escapeJSON(label) << "\",";
+            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << escapeJSON(varname) << "\","; }
          
             // Generate 'shortname' entry
             tab(fTab, fUI); fUI << "\"shortname\": \"";
@@ -449,7 +491,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             fAllUI.push_back(fUI.str());
             fUI.str("");
             
-            tab(fTab, fUI); fUI << "\"address\": \"" << path << "\",";
+            tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\",";
             if (fPathTable.size() > 0) {
                 tab(fTab, fUI); fUI << "\"index\": " << getAddressIndex(path) << ",";
             }
@@ -491,7 +533,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             fTab += 1;
             tab(fTab, fUI); fUI << "\"type\": \"" << "soundfile" << "\",";
             tab(fTab, fUI); fUI << "\"label\": \"" << label << "\"" << ",";
-            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << varname << "\","; }
+            if (varname) { tab(fTab, fUI); fUI << "\"varname\": \"" << escapeJSON(varname) << "\","; }
         
             // Generate 'shortname' entry
             tab(fTab, fUI); fUI << "\"shortname\": \"";
@@ -500,12 +542,12 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             fAllUI.push_back(fUI.str());
             fUI.str("");
         
-            tab(fTab, fUI); fUI << "\"url\": \"" << url << "\"" << ",";
+            tab(fTab, fUI); fUI << "\"url\": \"" << escapeJSON(url) << "\"" << ",";
             if (fPathTable.size() > 0) {
-                tab(fTab, fUI); fUI << "\"address\": \"" << path << "\",";
+                tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\",";
                 tab(fTab, fUI); fUI << "\"index\": " << getAddressIndex(path) << ((fMetaAux.size() > 0) ? "," : "");
             } else {
-                tab(fTab, fUI); fUI << "\"address\": \"" << path << "\"" << ((fMetaAux.size() > 0) ? "," : "");
+                tab(fTab, fUI); fUI << "\"address\": \"" << escapeJSON(path) << "\"" << ((fMetaAux.size() > 0) ? "," : "");
             }
             addMeta(fTab, false);
             fTab -= 1;
@@ -538,7 +580,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
             if ((strcmp(key, "name") == 0) && (fName == "")) fName = value;
             // fFileName found in metadata
             if ((strcmp(key, "filename") == 0) && (fFileName == "")) fFileName = value;
-            tab(fTab, fMeta); fMeta << "{ " << "\"" << key << "\"" << ": " << "\"" << value << "\" }";
+            tab(fTab, fMeta); fMeta << "{ " << "\"" << escapeJSON(key) << "\"" << ": " << "\"" << escapeJSON(value) << "\" }";
             fCloseMetaPar = ',';
         }
 
@@ -552,15 +594,15 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                 }
                 JSON << "{";
                 fTab += 1;
-                tab(fTab, JSON); JSON << "\"name\": \"" << fName << "\",";
-                tab(fTab, JSON); JSON << "\"filename\": \"" << fFileName << "\",";
-                if (fVersion != "") { tab(fTab, JSON); JSON << "\"version\": \"" << fVersion << "\","; }
-                if (fCompileOptions != "") { tab(fTab, JSON); JSON << "\"compile_options\": \"" <<  fCompileOptions << "\","; }
+                tab(fTab, JSON); JSON << "\"name\": \"" << escapeJSON(fName) << "\",";
+                tab(fTab, JSON); JSON << "\"filename\": \"" << escapeJSON(fFileName) << "\",";
+                if (fVersion != "") { tab(fTab, JSON); JSON << "\"version\": \"" << escapeJSON(fVersion) << "\","; }
+                if (fCompileOptions != "") { tab(fTab, JSON); JSON << "\"compile_options\": \"" << escapeJSON(fCompileOptions) << "\","; }
                 if (fLibraryList.size() > 0) {
                     tab(fTab, JSON);
                     JSON << "\"library_list\": [";
                     for (size_t i = 0; i < fLibraryList.size(); i++) {
-                        JSON << "\"" << fLibraryList[i] << "\"";
+                        JSON << "\"" << escapeJSON(fLibraryList[i]) << "\"";
                         if (i < (fLibraryList.size() - 1)) JSON << ",";
                     }
                     JSON << "],";
@@ -569,7 +611,7 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                     tab(fTab, JSON);
                     JSON << "\"include_pathnames\": [";
                     for (size_t i = 0; i < fIncludePathnames.size(); i++) {
-                        JSON << "\"" << fIncludePathnames[i] << "\"";
+                        JSON << "\"" << escapeJSON(fIncludePathnames[i]) << "\"";
                         if (i < (fIncludePathnames.size() - 1)) JSON << ",";
                     }
                     JSON << "],";
@@ -582,8 +624,8 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                         // DSP or field name, type, size, size-in-bytes, reads, writes
                         MemoryLayoutItem item = fMemoryLayout[i];
                         tab(fTab + 1, JSON);
-                        JSON << "{ \"name\": \"" << item.name << "\", ";
-                        JSON << "\"type\": \"" << item.type << "\", ";
+                        JSON << "{ \"name\": \"" << escapeJSON(item.name) << "\", ";
+                        JSON << "\"type\": \"" << escapeJSON(item.type) << "\", ";
                         JSON << "\"size\": " << item.size << ", ";
                         JSON << "\"size_bytes\": " << item.size_bytes << ", ";
                         JSON << "\"read\": " << item.read << ", ";
@@ -641,8 +683,8 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
                     tab(fTab, JSON);
                     JSON << "}],";
                 }
-                if (fSHAKey != "") { tab(fTab, JSON); JSON << "\"sha_key\": \"" << fSHAKey << "\","; }
-                if (fExpandedCode != "") { tab(fTab, JSON); JSON << "\"code\": \"" << fExpandedCode << "\","; }
+                if (fSHAKey != "") { tab(fTab, JSON); JSON << "\"sha_key\": \"" << escapeJSON(fSHAKey) << "\","; }
+                if (fExpandedCode != "") { tab(fTab, JSON); JSON << "\"code\": \"" << escapeJSON(fExpandedCode) << "\","; }
                 tab(fTab, JSON); JSON << "\"inputs\": " << fInputs << ",";
                 tab(fTab, JSON); JSON << "\"outputs\": " << fOutputs << ",";
                 if (fSRIndex != -1) { tab(fTab, JSON); JSON << "\"sr_index\": " << fSRIndex << ","; }
@@ -685,11 +727,26 @@ class FAUST_API JSONUIReal : public PathBuilder, public Meta, public UIReal<REAL
     
 };
 
-// Externally available class using FAUSTFLOAT
+// The part of JSONUI that does not depend on FAUSTFLOAT, for the code compiled apart from its users
+// (libOSCFaust), which would otherwise have to name a class that depends on their FAUSTFLOAT.
 
-struct FAUST_API JSONUI : public JSONUIReal<FAUSTFLOAT>, public UI {
+struct FAUST_API JSONUIBase {
+
+    virtual ~JSONUIBase() {}
+
+    virtual std::string JSON(bool flat = false) = 0;
+
+};
+
+// Externally available class using FAUSTFLOAT. EXT_REAL is the FAUSTFLOAT of the code that uses the
+// class. It is a template parameter rather than FAUSTFLOAT used in the class, so that its specializations
+// do not share a name between libfaust, compiled with its own FAUSTFLOAT, and a client compiled with
+// another one: the linker would keep one of the two definitions for both.
+
+template <typename EXT_REAL>
+struct FAUST_API JSONUIExt : public JSONUIReal<EXT_REAL>, public UI, public JSONUIBase {
     
-    JSONUI(const std::string& name,
+    JSONUIExt(const std::string& name,
            const std::string& filename,
            int inputs,
            int outputs,
@@ -704,7 +761,7 @@ struct FAUST_API JSONUI : public JSONUIReal<FAUSTFLOAT>, public UI {
            const PathTableType& path_table,
            MemoryLayoutType memory_layout,
            InstComplexity inst_comp):
-    JSONUIReal<FAUSTFLOAT>(name, filename,
+    JSONUIReal<EXT_REAL>(name, filename,
                           inputs, outputs,
                           sr_index,
                           sha_key, dsp_code,
@@ -714,121 +771,130 @@ struct FAUST_API JSONUI : public JSONUIReal<FAUSTFLOAT>, public UI {
                           memory_layout, inst_comp)
     {}
     
-    JSONUI(const std::string& name, const std::string& filename, int inputs, int outputs):
-    JSONUIReal<FAUSTFLOAT>(name, filename, inputs, outputs)
+    JSONUIExt(const std::string& name, const std::string& filename, int inputs, int outputs):
+    JSONUIReal<EXT_REAL>(name, filename, inputs, outputs)
     {}
     
-    JSONUI(int inputs, int outputs):JSONUIReal<FAUSTFLOAT>(inputs, outputs)
+    JSONUIExt(int inputs, int outputs):JSONUIReal<EXT_REAL>(inputs, outputs)
     {}
     
-    JSONUI():JSONUIReal<FAUSTFLOAT>()
+    JSONUIExt():JSONUIReal<EXT_REAL>()
     {}
 
     virtual void openTabBox(const char* label)
     {
-        JSONUIReal<FAUSTFLOAT>::openTabBox(label);
+        JSONUIReal<EXT_REAL>::openTabBox(label);
     }
     virtual void openHorizontalBox(const char* label)
     {
-        JSONUIReal<FAUSTFLOAT>::openHorizontalBox(label);
+        JSONUIReal<EXT_REAL>::openHorizontalBox(label);
     }
     virtual void openVerticalBox(const char* label)
     {
-        JSONUIReal<FAUSTFLOAT>::openVerticalBox(label);
+        JSONUIReal<EXT_REAL>::openVerticalBox(label);
     }
     virtual void closeBox()
     {
-        JSONUIReal<FAUSTFLOAT>::closeBox();
+        JSONUIReal<EXT_REAL>::closeBox();
     }
     
     // -- active widgets
     
-    virtual void addButton(const char* label, FAUSTFLOAT* zone)
+    virtual void addButton(const char* label, EXT_REAL* zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addButton(label, zone);
+        JSONUIReal<EXT_REAL>::addButton(label, zone);
     }
-    void addButtonVarname(const char* label, const char* varname, FAUSTFLOAT* zone)
+    void addButtonVarname(const char* label, const char* varname, EXT_REAL* zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addButtonVarname(label, varname, zone);
+        JSONUIReal<EXT_REAL>::addButtonVarname(label, varname, zone);
     }
-    virtual void addCheckButton(const char* label, FAUSTFLOAT* zone)
+    virtual void addCheckButton(const char* label, EXT_REAL* zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addCheckButton(label, zone);
+        JSONUIReal<EXT_REAL>::addCheckButton(label, zone);
     }
-    void addCheckButtonVarname(const char* label, const char* varname, FAUSTFLOAT* zone)
+    void addCheckButtonVarname(const char* label, const char* varname, EXT_REAL* zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addCheckButtonVarname(label, varname, zone);
+        JSONUIReal<EXT_REAL>::addCheckButtonVarname(label, varname, zone);
     }
-    virtual void addVerticalSlider(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    virtual void addVerticalSlider(const char* label, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addVerticalSlider(label, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addVerticalSlider(label, zone, init, min, max, step);
     }
-    void addVerticalSliderVarname(const char* label, const char* varname, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    void addVerticalSliderVarname(const char* label, const char* varname, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addVerticalSliderVarname(label, varname, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addVerticalSliderVarname(label, varname, zone, init, min, max, step);
     }
-    virtual void addHorizontalSlider(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    virtual void addHorizontalSlider(const char* label, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addHorizontalSlider(label, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addHorizontalSlider(label, zone, init, min, max, step);
     }
-    void addHorizontalSliderVarname(const char* label, const char* varname, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    void addHorizontalSliderVarname(const char* label, const char* varname, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addHorizontalSliderVarname(label, varname, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addHorizontalSliderVarname(label, varname, zone, init, min, max, step);
     }
-    virtual void addNumEntry(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    virtual void addNumEntry(const char* label, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addNumEntry(label, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addNumEntry(label, zone, init, min, max, step);
     }
-    void addNumEntryVarname(const char* label, const char* varname, FAUSTFLOAT* zone, FAUSTFLOAT init, FAUSTFLOAT min, FAUSTFLOAT max, FAUSTFLOAT step)
+    void addNumEntryVarname(const char* label, const char* varname, EXT_REAL* zone, EXT_REAL init, EXT_REAL min, EXT_REAL max, EXT_REAL step)
     {
-        JSONUIReal<FAUSTFLOAT>::addNumEntryVarname(label, varname, zone, init, min, max, step);
+        JSONUIReal<EXT_REAL>::addNumEntryVarname(label, varname, zone, init, min, max, step);
     }
     
     // -- passive widgets
     
-    virtual void addHorizontalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+    virtual void addHorizontalBargraph(const char* label, EXT_REAL* zone, EXT_REAL min, EXT_REAL max)
     {
-        JSONUIReal<FAUSTFLOAT>::addHorizontalBargraph(label, zone, min, max);
+        JSONUIReal<EXT_REAL>::addHorizontalBargraph(label, zone, min, max);
     }
-    void addHorizontalBargraphVarname(const char* label, const char* varname, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+    void addHorizontalBargraphVarname(const char* label, const char* varname, EXT_REAL* zone, EXT_REAL min, EXT_REAL max)
     {
-        JSONUIReal<FAUSTFLOAT>::addHorizontalBargraphVarname(label, varname, zone, min, max);
+        JSONUIReal<EXT_REAL>::addHorizontalBargraphVarname(label, varname, zone, min, max);
     }
-    virtual void addVerticalBargraph(const char* label, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+    virtual void addVerticalBargraph(const char* label, EXT_REAL* zone, EXT_REAL min, EXT_REAL max)
     {
-        JSONUIReal<FAUSTFLOAT>::addVerticalBargraph(label, zone, min, max);
+        JSONUIReal<EXT_REAL>::addVerticalBargraph(label, zone, min, max);
     }
-    void addVerticalBargraphVarname(const char* label, const char* varname, FAUSTFLOAT* zone, FAUSTFLOAT min, FAUSTFLOAT max)
+    void addVerticalBargraphVarname(const char* label, const char* varname, EXT_REAL* zone, EXT_REAL min, EXT_REAL max)
     {
-        JSONUIReal<FAUSTFLOAT>::addVerticalBargraphVarname(label, varname, zone, min, max);
+        JSONUIReal<EXT_REAL>::addVerticalBargraphVarname(label, varname, zone, min, max);
     }
     
     // -- soundfiles
     
     virtual void addSoundfile(const char* label, const char* url, Soundfile** sf_zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addSoundfile(label, url, sf_zone);
+        JSONUIReal<EXT_REAL>::addSoundfile(label, url, sf_zone);
     }
     void addSoundfileVarname(const char* label, const char* varname, const char* url, Soundfile** sf_zone)
     {
-        JSONUIReal<FAUSTFLOAT>::addSoundfileVarname(label, varname, url, sf_zone);
+        JSONUIReal<EXT_REAL>::addSoundfileVarname(label, varname, url, sf_zone);
     }
     
     // -- metadata declarations
     
-    virtual void declare(FAUSTFLOAT* zone, const char* key, const char* val)
+    virtual void declare(EXT_REAL* zone, const char* key, const char* val)
     {
-        JSONUIReal<FAUSTFLOAT>::declare(zone, key, val);
+        JSONUIReal<EXT_REAL>::declare(zone, key, val);
     }
 
     virtual void declare(const char* key, const char* val)
     {
-        JSONUIReal<FAUSTFLOAT>::declare(key, val);
+        JSONUIReal<EXT_REAL>::declare(key, val);
     }
 
-    virtual ~JSONUI() {}
+    virtual std::string JSON(bool flat = false)
+    {
+        return JSONUIReal<EXT_REAL>::JSON(flat);
+    }
+
+    virtual ~JSONUIExt() {}
     
 };
+
+// An alias rather than a class, whose name would not depend on FAUSTFLOAT
+
+using JSONUI = JSONUIExt<FAUSTFLOAT>;
 
 #endif // FAUST_JSONUI_H
 /**************************  END  JSONUI.h **************************/

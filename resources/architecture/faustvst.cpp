@@ -38,6 +38,7 @@
 #include <faust/dsp/dsp.h>
 #include <faust/gui/UI.h>
 #include <faust/gui/MidiUI.h>
+#include <faust/gui/LatencyMeta.h>
 
 using namespace std;
 
@@ -561,6 +562,15 @@ struct VSTPlugin {
     unsigned n_samples;         // current block size
     float **outbuf;             // audio buffers for mixing down the voices
     float **inbuf;              // dummy input buffer used for retriggering notes
+    float **inptrs, **outptrs;  // audio buffers offset to a part of the block
+    // MIDI events of the next block. VST delivers them to processEvents before
+    // processReplacing; they are copied here with their frames (deltaFrames),
+    // so that each takes effect on its own frame (see process_audio).
+    struct QueuedEvent { int frame, size, pos; bool sysex; };
+    static const int maxevents = 1024, maxeventdata = 65536;
+    QueuedEvent *evq;           // the events, in the order received
+    uint8_t *evdata;            // their data
+    int nevq, nevdata;          // number of events and bytes of data
     std::map<uint8_t,int> ctrlmap; // MIDI controller map (control meta data)
     // Current RPN MSB and LSB numbers, as set with controllers 101 and 100.
     uint8_t rpn_msb[16], rpn_lsb[16];
@@ -749,6 +759,11 @@ struct VSTPlugin {
         n_samples = 0;
         ctrls = inctrls = outctrls = NULL;
         inbuf = outbuf = NULL;
+        inptrs = outptrs = NULL;
+        evq = (QueuedEvent*)calloc(maxevents, sizeof(QueuedEvent));
+        evdata = (uint8_t*)calloc(maxeventdata, 1);
+        assert(evq && evdata);
+        nevq = nevdata = 0;
         ports = portvals = NULL;
         units = NULL;
         memset(midivals, 0, sizeof(midivals));
@@ -871,6 +886,9 @@ struct VSTPlugin {
         outctrls = (int*)realloc(outctrls, q*sizeof(int));
         assert(q == 0 || outctrls);
         n_in = p; n_out = q;
+        inptrs = (float**)calloc(n, sizeof(float*));
+        outptrs = (float**)calloc(m, sizeof(float*));
+        assert((n == 0 || inptrs) && (m == 0 || outptrs));
         if (maxvoices > 0) {
             // Initialize the mixdown buffer.
             outbuf = (float**)calloc(m, sizeof(float*));
@@ -886,7 +904,7 @@ struct VSTPlugin {
             // Initialize a 1-sample dummy input buffer used for retriggering notes.
             inbuf = (float**)calloc(n, sizeof(float*));
             assert(n == 0 || inbuf);
-            for (int i = 0; i < m; i++) {
+            for (int i = 0; i < n; i++) {
                 inbuf[i] = (float*)malloc(sizeof(float));
                 assert(inbuf[i]);
                 *inbuf[i] = 0.0f;
@@ -920,6 +938,10 @@ struct VSTPlugin {
                 free(outbuf[i]);
             free(outbuf);
         }
+        free(inptrs);
+        free(outptrs);
+        free(evq);
+        free(evdata);
         free(dsp);
         free(ui);
         if (vd) {
@@ -1187,6 +1209,9 @@ struct VSTPlugin {
     {
         active = false;
         if (maxvoices > 0) all_notes_off();
+        // The events queued for a block that will not be processed are stale
+        // now that all notes are off.
+        nevq = nevdata = 0;
     }
     
     void resume()
@@ -1213,11 +1238,70 @@ struct VSTPlugin {
     // Audio and MIDI process functions. The plugin should run these in the
     // appropriate real-time callbacks.
     
+    // Queue a MIDI event received by processEvents for the next block. When
+    // the queue is full, the event is applied at once, at the start of the
+    // block, as if it had no frame.
+    void queue_event(int frame, uint8_t *data, int sz, bool sysex)
+    {
+        if (nevq < maxevents && sz <= maxeventdata-nevdata) {
+            QueuedEvent &e = evq[nevq++];
+            e.frame = frame; e.size = sz; e.pos = nevdata; e.sysex = sysex;
+            memcpy(evdata+nevdata, data, sz);
+            nevdata += sz;
+        } else
+            apply_event(data, sz, sysex);
+    }
+
+    void apply_event(uint8_t *data, int sz, bool sysex)
+    {
+        if (sysex)
+            process_sysex(data, sz);
+        else
+            process_midi(data, sz);
+    }
+
+    // Compute the frames offset..offset+len-1 of the block. The voices of an
+    // instrument are added to the outputs, which must have been cleared.
+    void compute_frames(int offset, int len, float **inputs, float **outputs)
+    {
+        int n = dsp[0]->getNumInputs(), m = dsp[0]->getNumOutputs();
+        for (int i = 0; i < n; i++)
+            inptrs[i] = inputs[i]+offset;
+        if (outbuf) {
+            // Polyphonic instrument: Mix the voices down to one signal.
+            for (int l = 0; l < nvoices; l++) {
+                // Let Faust do all the hard work.
+                dsp[l]->compute(len, inptrs, outbuf);
+                for (int i = 0; i < m; i++)
+                    for (int j = 0; j < len; j++)
+                        outputs[i][offset+j] += outbuf[i][j];
+            }
+        } else {
+            // Simple effect: We can write directly to the output buffer.
+            for (int i = 0; i < m; i++)
+                outptrs[i] = outputs[i]+offset;
+            dsp[0]->compute(len, inptrs, outptrs);
+        }
+        // Keep track of the last gates seen by each voice, so that voices can
+        // be forcibly retriggered if needed, and so that a note that has
+        // sounded for part of the block can end on the frame of its note-off.
+        if (gate >= 0)
+            for (int i = 0; i < nvoices; i++)
+                vd->lastgate[i] =
+                *ui[i]->elems[gate].zone;
+    }
+
+    // Process a block. The block is computed in parts, so that each MIDI event
+    // queued by processEvents takes effect on its own frame: a note starts and
+    // stops on the exact frame of its event rather than at the start of the
+    // block, and the controls set by MIDI change on their frames too.
     void process_audio(int blocksz, float **inputs, float **outputs)
     {
         int n = dsp[0]->getNumInputs(), m = dsp[0]->getNumOutputs();
         AVOIDDENORMALS;
         modified = false;
+        // Zero-length notes of the previous block (a note-off on the frame of
+        // its note-on) end here, so that the synth has seen their gate.
         if (maxvoices > 0) queued_notes_off();
         if (!active) {
             // Depending on the plugin architecture, this code might never be
@@ -1234,9 +1318,15 @@ struct VSTPlugin {
                     for (unsigned j = 0; j < blocksz; j++)
                         outputs[i][j] = 0.0f;
             }
+            for (int e = 0; e < nevq; e++)
+                apply_event(evdata+evq[e].pos, evq[e].size, evq[e].sysex);
+            nevq = nevdata = 0;
             return;
         }
-        // Handle changes in the polyphony control.
+        // Handle changes in the polyphony control. This comes before the MIDI
+        // events of the block, so that a change of polyphony (the first block
+        // always has one, the control starting at half the voices) does not
+        // turn off the notes that start in this block.
         if (nvoices != poly && poly > 0 && poly <= maxvoices) {
             modified = true;
             for (int i = 0; i < nvoices; i++)
@@ -1254,9 +1344,9 @@ struct VSTPlugin {
             poly = nvoices;
         // Only update the controls (of all voices simultaneously) if a port value
         // actually changed. This is necessary to allow MIDI controllers to modify
-        // the values for individual MIDI channels (see processEvents below). Also
-        // note that this will be done *after* processing the MIDI controller data
-        // for the current audio block, so manual inputs can still override these.
+        // the values for individual MIDI channels (see processEvents below). A
+        // control change takes effect at the start of the block, and a MIDI
+        // controller received later in the block overrides it from its frame.
         bool is_instr = maxvoices > 0;
         for (int i = 0; i < n_in; i++) {
             int j = inctrls[i], k = ui[0]->elems[j].port;
@@ -1300,21 +1390,26 @@ struct VSTPlugin {
             n_samples = blocksz;
         }
         if (outbuf) {
-            // Polyphonic instrument: Mix the voices down to one signal.
+            // Polyphonic instrument: the voices are added to the outputs.
             for (int i = 0; i < m; i++)
                 for (unsigned j = 0; j < blocksz; j++)
                     outputs[i][j] = 0.0f;
-            for (int l = 0; l < nvoices; l++) {
-                // Let Faust do all the hard work.
-                dsp[l]->compute(blocksz, inputs, outbuf);
-                for (int i = 0; i < m; i++)
-                    for (unsigned j = 0; j < blocksz; j++)
-                        outputs[i][j] += outbuf[i][j];
-            }
-        } else {
-            // Simple effect: We can write directly to the output buffer.
-            dsp[0]->compute(blocksz, inputs, outputs);
         }
+        // Compute the block up to the frame of each event, then apply it. VST
+        // gives the events in increasing order of frames.
+        int pos = 0;
+        for (int e = 0; e < nevq; e++) {
+            int at = evq[e].frame;
+            if (at > blocksz) at = blocksz;
+            if (at > pos) {
+                compute_frames(pos, at-pos, inputs, outputs);
+                pos = at;
+            }
+            apply_event(evdata+evq[e].pos, evq[e].size, evq[e].sysex);
+        }
+        nevq = nevdata = 0;
+        if (pos < blocksz)
+            compute_frames(pos, blocksz-pos, inputs, outputs);
         // Finally grab the passive controls and write them back to the
         // corresponding control ports. NOTE: Depending on the plugin
         // architecture, this might require a host call to get the control GUI
@@ -1332,17 +1427,12 @@ struct VSTPlugin {
                     ports[k] = *z;
             }
         }
-        // Keep track of the last gates set for each voice, so that voices can be
-        // forcibly retriggered if needed.
-        if (gate >= 0)
-            for (int i = 0; i < nvoices; i++)
-                vd->lastgate[i] =
-                *ui[i]->elems[gate].zone;
     }
     
     // This processes just a single MIDI message, so to process an entire series
     // of MIDI events you'll have to loop over the event data in the plugin's
-    // MIDI callback. XXXTODO: Sample-accurate processing of MIDI events.
+    // MIDI callback, computing the audio up to the frame of each event first
+    // (see process_audio above).
     
     void process_midi(unsigned char *data, int sz)
     {
@@ -1737,6 +1827,7 @@ public:
     float getMinimum(VstInt32 index);
     float getMaximum(VstInt32 index);
     float getStep(VstInt32 index);
+    const char* getScale(VstInt32 index);
     int isPassiveControl(VstInt32 index);
     int getMaxVoices();
     int getNumTunings();
@@ -1755,6 +1846,8 @@ private:
     char host[65];
 #endif
     float *progdata;
+    // The latency declared in the dsp meta data, which the host compensates
+    LatencyMeta latency;
 };
 
 // Create a "unique" VST plugin ID using Murmur2 hashes. This can't possibly
@@ -1841,6 +1934,8 @@ VSTWrapper::VSTWrapper(audioMasterCallback audioMaster)
     // Get the initial sample rate from the VST host.
     const int rate = getSampleRate();
     plugin = new VSTPlugin(num_voices, rate);
+    plugin->dsp[0]->metadata(&latency);
+    setInitialDelay(latency.getFrames(getSampleRate()));
 #if FAUST_UI
     // Get the name of the host (product string).
     strcpy(host, "Unknown");
@@ -1923,6 +2018,13 @@ void VSTWrapper::setSampleRate(float sampleRate)
 {
     AudioEffect::setSampleRate(sampleRate);
     plugin->set_rate(sampleRate);
+    // Hosts change the sample rate while the plugin is suspended, and read the
+    // delay when they resume it: ioChanged tells the ones that read it only at load
+    VstInt32 delay = latency.getFrames(sampleRate);
+    if (delay != cEffect.initialDelay) {
+        setInitialDelay(delay);
+        ioChanged();
+    }
 }
 
 // programs a.k.a. built-in presets (see above)
@@ -2284,25 +2386,18 @@ VstInt32 VSTWrapper::processEvents(VstEvents* events)
             VstMidiEvent* ev = (VstMidiEvent*)events->events[i];
             uint8_t *data = (uint8_t*)ev->midiData;
 #if 0
-            // FIXME: Consider doing sample-accurate note onsets here. VST keeps
-            // track of the exact onset in the deltaFrames field, but we can't use
-            // that information at present, since our gate parameter is a control
-            // variable which can only change at block boundaries. In the future,
-            // the gate could be implemented as an audio signal to get
-            // sample-accurate note onsets.
-            VstInt32 frames = ev->deltaFrames;
-#endif
-#if 0
             fprintf(stderr, "ev length = %d, offset = %d, detune = %d, off velocity = %d\n", ev->noteLength, ev->noteOffset, (int)(signed char)ev->detune, (int)ev->noteOffVelocity);
 #endif
-            plugin->process_midi(data, 4);
+            // The event takes effect on its frame of the next block
+            // (deltaFrames), in process_audio.
+            plugin->queue_event(ev->deltaFrames, data, 4, false);
         } else if (events->events[i]->type == kVstSysExType) {
             VstMidiSysexEvent* ev = (VstMidiSysexEvent*)events->events[i];
             int sz = ev->dumpBytes;
             uint8_t *data = (uint8_t*)ev->sysexDump;
             bool is_instr = plugin->maxvoices > 0;
             if (!is_instr) continue;
-            plugin->process_sysex(data, sz);
+            plugin->queue_event(ev->deltaFrames, data, sz, true);
         } else {
             fprintf(stderr, "%s: unknown event type %d\n",
                     VSTPlugin::pluginName(), events->events[i]->type);
@@ -2382,6 +2477,24 @@ float VSTWrapper::getStep(VstInt32 index)
 #endif
     } else
         return 0.0f;
+}
+
+// The [scale:...] metadata of a control, or NULL if it has none.
+const char* VSTWrapper::getScale(VstInt32 index)
+{
+    index = map_param(index);
+    int k = plugin->ui[0]->nports;
+    if (index >= 0 && index < k) {
+        int j = plugin->ctrls[index];
+        assert(index == plugin->ui[0]->elems[j].port);
+        map< int, list<strpair> >::iterator it = plugin->ui[0]->metadata.find(j);
+        if (it != plugin->ui[0]->metadata.end())
+            for (list<strpair>::iterator jt = it->second.begin();
+                 jt != it->second.end(); ++jt)
+                if (!strcmp(jt->first, "scale"))
+                    return jt->second;
+    }
+    return NULL;
 }
 
 int VSTWrapper::isPassiveControl(VstInt32 index)
@@ -2708,11 +2821,10 @@ public:
     
     virtual void declare(FAUSTFLOAT* zone, const char* key, const char* val)
     {
-        // XXXFIXME: Faust's Qt GUI implementation handles [scale:log] and similar
-        // meta data affecting the scaling of slider data, but this isn't
-        // supported in the current faust-vst implementation, so we just ignore
-        // this meta data for now.
-        if (strcmp(key, "scale")) ui->declare(zone, key, val);
+        // [scale:log] and [scale:exp] are passed on too: QTGUI maps the position
+        // of a slider or a knob to its value with them, and VSTQtGUI does the
+        // same with the VST parameter (see VSTQtGUI::positionToParameter).
+        ui->declare(zone, key, val);
     }
     
 };
@@ -3216,6 +3328,47 @@ float VSTQtGUI::valueToVST(double value, double minimum,
     }
 }
 
+// The VST parameters are linear in [0,1], but a slider or a knob follows the
+// [scale:log] or [scale:exp] metadata of its control, as in QTGUI. These
+// convert the position of such a widget, in [0,1], to its parameter and back.
+
+static MetaDataUI::Scale controlScale(VSTWrapper* effect, int vstParam)
+{
+    const char* scale = effect->getScale(vstParam);
+    if (scale && !strcmp(scale, "log"))
+        return MetaDataUI::kLog;
+    else if (scale && !strcmp(scale, "exp"))
+        return MetaDataUI::kExp;
+    else
+        return MetaDataUI::kLin;
+}
+
+float VSTQtGUI::positionToParameter(int vstParam, float position)
+{
+    MetaDataUI::Scale scale = controlScale(effect, vstParam);
+    if (scale == MetaDataUI::kLin) return position;
+    float minimum = effect->getMinimum(vstParam);
+    float maximum = effect->getMaximum(vstParam);
+    if (minimum == maximum) return 0.0f;
+    uiConverter converter(scale, 0, 1, minimum, maximum);
+    // std::min/std::max, not clamp(): with double arguments, clamp(0.0, 1.0, x)
+    // would be std::clamp(v, lo, hi), whose arguments come in another order
+    double value = (converter.fConverter->ui2faust(position)-minimum)/
+                   (maximum-minimum);
+    return std::max(0.0, std::min(1.0, value));
+}
+
+float VSTQtGUI::parameterToPosition(int vstParam, float value)
+{
+    MetaDataUI::Scale scale = controlScale(effect, vstParam);
+    if (scale == MetaDataUI::kLin) return value;
+    float minimum = effect->getMinimum(vstParam);
+    float maximum = effect->getMaximum(vstParam);
+    uiConverter converter(scale, 0, 1, minimum, maximum);
+    double position = converter.fConverter->faust2ui(minimum+value*(maximum-minimum));
+    return std::max(0.0, std::min(1.0, position));
+}
+
 /**
  * @brief VSTQtGUI::updateQTGUI
  * - method to update a GUI element
@@ -3249,7 +3402,11 @@ void VSTQtGUI::updateQTGUI(QObject* object, float value, bool init)
     minimum = object->property("minimum").toDouble();
     maximum = object->property("maximum").toDouble();
     step    = object->property("singleStep").toDouble();
-    
+    // The position of a slider or a knob is an integer: its single step is a
+    // step of the value, not of the position
+    if (qobject_cast<QAbstractSlider*>(object))
+        step = 1;
+
     QRadioButton* radioBut = qobject_cast<QRadioButton*>(object);
     if (radioBut) {
         int radioVal = radioBut->property("value").toInt();
@@ -3259,6 +3416,10 @@ void VSTQtGUI::updateQTGUI(QObject* object, float value, bool init)
         return;
     }
     
+    // sliders and knobs may have a nonlinear scale
+    if (qobject_cast<QAbstractSlider*>(object))
+        value = parameterToPosition(object->property("vstParam").toInt(), value);
+
     if (QString(object->metaObject()->className())=="uiMenu")
         valueChar = "currentIndex";
     else
@@ -3282,6 +3443,12 @@ void VSTQtGUI::updateQTGUI(QObject* object, float value, bool init)
     // set new value with setProperty("value",..), as setValue() is not
     // defined for QObject
     object->setProperty(valueChar, newValue);
+    // A slider or a knob now shows the value of the host. Its position, read
+    // after QTGUI has moved it to the step of its control (a direct
+    // connection), is the one on which the host and the widget agree:
+    // updateVST does not send it back.
+    if (qobject_cast<QAbstractSlider*>(object))
+        object->setProperty("vstPosition", object->property("value"));
 #if FAUSTQT_DEBUG>1
     qDebug() << "QTGUI: new Qt value: "
 	   << object->property(valueChar).toDouble();
@@ -3412,8 +3579,26 @@ void VSTQtGUI::updateVST()
 #endif
     
     float newFloat = valueToVST(value, minimum, maximum);
-    effect->setParameter(vstParam, newFloat);
-    control_values[vstParam] = newFloat;
+    QAbstractSlider* slider = qobject_cast<QAbstractSlider*>(QObject::sender());
+    if (slider) {
+        // A slider or a knob has 10001 positions, fewer than the values of its
+        // control at one end of a log or exp scale, or with a fine step. A
+        // position set by updateQTGUI from a host value is not sent back, as it
+        // would replace that value with the one of the position. This slot is
+        // queued and reads the current position, so it compares it with the
+        // last position on which the host and the widget agree, not with a flag.
+        QVariant agreed = slider->property("vstPosition");
+        if (!agreed.isValid() || agreed.toInt() != slider->value()) {
+            // sliders and knobs may have a nonlinear scale
+            newFloat = positionToParameter(vstParam, newFloat);
+            effect->setParameter(vstParam, newFloat);
+            control_values[vstParam] = newFloat;
+            slider->setProperty("vstPosition", slider->value());
+        }
+    } else {
+        effect->setParameter(vstParam, newFloat);
+        control_values[vstParam] = newFloat;
+    }
 #if FAUSTQT_DEBUG>1
     qDebug() << "VST: new VST value: " << effect->getParameter(vstParam);
 #endif

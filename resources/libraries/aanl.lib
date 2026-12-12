@@ -31,10 +31,11 @@
 // The environment identifier for this library is `aa`. After importing
 // the standard libraries in Faust, the functions below can be called as `aa.function_name`.
 //
-// The Antialiased Nonlinearities library is organized into 3 sections:
+// The Antialiased Nonlinearities library is organized into 4 sections:
 //
 // * [Auxiliary Functions](#auxiliary-functions)
 // * [Saturators](#saturators)
+// * [Wavefolders](#wavefolders)
 // * [Trigonometry](#trigonometry)
 //
 // #### References
@@ -49,7 +50,7 @@ ba = library("basics.lib");
 ma = library("maths.lib");
 
 declare name "Faust Antialiased Nonlinearities";
-declare version "1.5.0";
+declare version "1.6.2";
 
 //==============================Auxiliary Functions=======================================
 //========================================================================================
@@ -58,55 +59,228 @@ declare version "1.5.0";
 _clip(l, h, x) = max(l, min(h, x));
 
 //-------`(aa.)Rsqrt`----------
-// Real-valued sqrt().
+// Real-valued sqrt(): a negative input is clamped to 0, so that the output
+// is never NaN.
+//
+// #### Usage
+//
+// ```
+// Rsqrt(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// Rsqrt_test = aa.Rsqrt(os.tosc(220));
+// ```
+//
 //-----------------------------
 Rsqrt(x) = sqrt(max(0.0, x));
 
 
 //-------`(aa.)Rlog`-----------
-// Real-valued log().
+// Real-valued log(): the input is clamped to `ma.EPSILON` from below, so
+// that the output stays finite.
+//
+// #### Usage
+//
+// ```
+// Rlog(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ma = library("maths.lib");
+// os = library("oscillators.lib");
+// Rlog_test = aa.Rlog(1.5 + os.tosc(220));
+// Rlog_floor_test = aa.Rlog(-1) == log(ma.EPSILON);
+// ```
+//
 //-----------------------------
 Rlog(x) = log(max(ma.EPSILON, x));
 
 
 //-------`(aa.)Rtan`-----------
-// Real-valued tan().
+// Real-valued tan(): the input is clipped to [-ma.MAX, ma.MAX].
+//
+// #### Usage
+//
+// ```
+// Rtan(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// Rtan_test = aa.Rtan(os.tosc(220));
+// ```
+//
 //-----------------------------
 Rtan(x) = tan(_clip(0-ma.MAX, ma.MAX, x));
 
 
 //-------`(aa.)Racos`----------
-// Real-valued acos().
+// Real-valued acos(): the input is clipped to [-1, 1].
+//
+// #### Usage
+//
+// ```
+// Racos(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// Racos_test = aa.Racos(1.5 * os.tosc(220));
+// ```
+//
 //-----------------------------
 Racos(x) = acos(_clip(-1.0, 1.0, x));
 
 
 //-------`(aa.)Rasin`----------
-// Real-valued asin().
+// Real-valued asin(): the input is clipped to [-1, 1].
+//
+// #### Usage
+//
+// ```
+// Rasin(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// Rasin_test = aa.Rasin(1.5 * os.tosc(220));
+// ```
+//
 //-----------------------------
 Rasin(x) = asin(_clip(-1.0, 1.0, x));
 
 
 //-------`(aa.)Racosh`----------
-// Real-valued acosh()
+// Real-valued acosh(): the input is clipped to [1, ma.MAX].
+//
+// #### Usage
+//
+// ```
+// Racosh(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// Racosh_test = aa.Racosh(1.5 + os.tosc(220));
+// ```
+//
 //------------------------------
 Racosh(x) = ma.acosh(_clip(1.0, ma.MAX, x));
 
 
 //-------`(aa.)Rcosh`----------
-// Real-valued cosh().
+// Real-valued cosh(): the output is limited to `ma.MAX`.
+//
+// #### Usage
+//
+// ```
+// Rcosh(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ma = library("maths.lib");
+// os = library("oscillators.lib");
+// Rcosh_test = aa.Rcosh(2 * os.tosc(220));
+// Rcosh_clamp_test = aa.Rcosh(1000) == ma.MAX;
+// ```
+//
 //-----------------------------
 Rcosh(x) = min(ma.MAX, ma.cosh(x));
 
 
 //-------`(aa.)Rsinh`-----------
-// Real-valued sinh().
+// Real-valued sinh(): the output is clipped to [-ma.MAX, ma.MAX].
+//
+// #### Usage
+//
+// ```
+// Rsinh(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ma = library("maths.lib");
+// os = library("oscillators.lib");
+// Rsinh_test = aa.Rsinh(2 * os.tosc(220));
+// Rsinh_clamp_test = (aa.Rsinh(1000) == ma.MAX), (aa.Rsinh(-1000) == 0 - ma.MAX);
+// ```
+//
 //------------------------------
 Rsinh(x) = _clip(0-ma.MAX, ma.MAX, ma.sinh(x));
 
 
 //-------`(aa.)Ratanh`----------
-// Real-valued atanh().
+// Real-valued atanh(): the input is clipped to
+// [-1 + ma.EPSILON, 1 - ma.EPSILON].
+//
+// #### Usage
+//
+// ```
+// Ratanh(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ma = library("maths.lib");
+// os = library("oscillators.lib");
+// Ratanh_test = aa.Ratanh(0.9 * os.tosc(220));
+// Ratanh_clip_test = (aa.Ratanh(2) == ma.atanh(1 - ma.EPSILON)), (aa.Ratanh(-2) == ma.atanh(ma.EPSILON - 1));
+// ```
+//
 //------------------------------
 Ratanh(x) = ma.atanh(_clip(-1.0 + ma.EPSILON, 1.0 - ma.EPSILON, x));
 
@@ -120,7 +294,7 @@ Ratanh(x) = ma.atanh(_clip(-1.0 + ma.EPSILON, 1.0 - ma.EPSILON, x));
 // #### Usage
 //
 // ```
-// _ : ADAA1(EPS, f, F1) : _
+// ADAA1(EPS, f, F1, x) : _
 // ```
 // 
 // Where:
@@ -128,14 +302,15 @@ Ratanh(x) = ma.atanh(_clip(-1.0 + ma.EPSILON, 1.0 - ma.EPSILON, x));
 // * `EPS`: a threshold for switching between safe and ill-conditioned paths
 // * `f`: a function that we want to process with ADAA
 // * `F1`: f's first antiderivative
-
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // ba = library("basics.lib");
 // ma = library("maths.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // ADAA1_test = aa.ADAA1(0.001, f, F1, sig)
 //     with {
 //         f(x) = max(-1.0, min(1.0, x));
@@ -163,11 +338,11 @@ ADAA1(EPS, f, F1, x) = D1q
 //
 // Implements a second-order ADAA approximation for even better aliasing reduction
 // at the cost of additional computation.
-
+//
 // #### Usage
 //
 // ```
-// _ : ADAA2(EPS, f, F1, F2) : _
+// ADAA2(EPS, f, F1, F2, x) : _
 // ```
 //
 // Where:
@@ -175,15 +350,17 @@ ADAA1(EPS, f, F1, x) = D1q
 // * `EPS`: a threshold for switching between safe and ill-conditioned paths
 // * `f`: a function that we want to process with ADAA
 // * `F1`: f's first antiderivative
-// * `F2`: f's second antiderivative
-
+// * `F2`: the antiderivative of x * f(x), as in `aa.hardclip2` (not the second
+//   antiderivative of f)
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // ba = library("basics.lib");
 // ma = library("maths.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // ADAA2_test = aa.ADAA2(0.001, f, F1, F2, sig)
 //     with {
 //         f(x) = max(-1.0, min(1.0, x));
@@ -235,13 +412,18 @@ ADAA2(EPS, f, F1, F2, x) = T1 + T2
 //
 // #### Usage
 // ```
-// _ : aa.hardclip : _
+// hardclip(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // hardclip_test = aa.hardclip(sig);
 // ```
 //---------------------------------------------
@@ -267,14 +449,20 @@ hardclip(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.hardclip2 : _
+// hardclip2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // hardclip2_test = aa.hardclip2(sig);
+// hardclip2_fast_test = aa.hardclip2(0.9*os.tosc(5000));
 // ```
 //---------------------------------------------
 declare hardclip2 author "Dario Sanfilippo";
@@ -304,14 +492,21 @@ hardclip2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.cubic1 : _
+// cubic1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // cubic1_test = aa.cubic1(sig);
+// cubic1_noise_test = aa.cubic1(2.0 * no.noise)
+//     with { no = library("noises.lib"); };
 // ```
 //-------------------------------------------
 declare cubic1 author "Dario Sanfilippo";
@@ -325,9 +520,9 @@ cubic1(x) = ADAA1(EPS, f, F1, x)
                            x_f - x_f ^ 3.0 / 3.0, 
                            (2.0 / 3.0) * ma.signum(x_f));
            F1(x_F1) = ba.if(   x_F1 <= -1.0,
-                               x_F1 * -2.0 / 3.0,
+                               x_F1 * -2.0 / 3.0 - .25,
                                ba.if(  x_F1 >= 1.0,
-                                       x_F1 * 2.0 / 3.0,
+                                       x_F1 * 2.0 / 3.0 - .25,
                                        x_F1 ^ 2.0 / 2.0 - x_F1 ^ 4.0 / 12.0));
       };
 
@@ -340,14 +535,21 @@ cubic1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.parabolic : _
+// parabolic(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // parabolic_test = aa.parabolic(sig);
+// parabolic_noise_test = aa.parabolic(4.0 * no.noise)
+//     with { no = library("noises.lib"); };
 // ```
 //--------------------------------------------
 declare parabolic author "Dario Sanfilippo";
@@ -363,7 +565,7 @@ parabolic(x) = ADAA1(EPS, f, F1, x)
            F1(x_F1) = ba.if(   abs(x_F1) <= 2.0, 
                                (-1.0 / 12.0) * x_F1 ^ 2.0 * 
                                    (x_F1 * ma.signum(x_F1) - 6.0),
-                               abs(x_F1));
+                               abs(x_F1) - 2.0 / 3.0);
       };
 
 
@@ -375,14 +577,22 @@ parabolic(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.parabolic2 : _
+// parabolic2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // parabolic2_test = aa.parabolic2(sig);
+// parabolic2_noise_test = aa.parabolic2(4.0 * no.noise)
+//     with { no = library("noises.lib"); };
+// parabolic2_fast_test = aa.parabolic2(0.9*os.tosc(5000));
 // ```
 //---------------------------------------------
 declare parabolic2 author "Dario Sanfilippo";
@@ -398,11 +608,11 @@ parabolic2(x) = ADAA2(EPS, f, F1, F2, x)
            F1(x_F1) = ba.if(   abs(x_F1) <= 2.0,
                                (-1.0 / 12.0) * x_F1 ^ 2.0 * 
                                    (x_F1 * ma.signum(x_F1) - 6.0),
-                               abs(x_F1));
+                               abs(x_F1) - 2.0 / 3.0);
            F2(x_F2) = ba.if(   abs(x_F2) <= 2.0,
                                (1.0 / 48.0) * x_F2 ^ 3.0 * 
                                    (16.0 - 3.0 * x_F2 * ma.signum(x_F2)),
-                               .5 * x_F2 ^ 2.0 * ma.signum(x_F2));
+                               (.5 * x_F2 ^ 2.0 - 1.0 / 3.0) * ma.signum(x_F2));
       };
 
 
@@ -414,13 +624,18 @@ parabolic2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.hyperbolic : _
+// hyperbolic(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // hyperbolic_test = aa.hyperbolic(sig);
 // ```
 //---------------------------------------------
@@ -444,14 +659,20 @@ hyperbolic(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.hyperbolic2 : _
+// hyperbolic2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // hyperbolic2_test = aa.hyperbolic2(sig);
+// hyperbolic2_fast_test = aa.hyperbolic2(0.9*os.tosc(5000));
 // ```
 //----------------------------------------------
 declare hyperbolic2 author "Dario Sanfilippo";
@@ -476,13 +697,18 @@ hyperbolic2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.sinarctan : _
+// sinarctan(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // sinarctan_test = aa.sinarctan(sig);
 // ```
 //----------------------------------------------
@@ -509,14 +735,20 @@ sinarctan(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.sinarctan2 : _
+// sinarctan2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // sinarctan2_test = aa.sinarctan2(sig);
+// sinarctan2_fast_test = aa.sinarctan2(0.9*os.tosc(5000));
 // ```
 //----------------------------------------------
 declare sinarctan2 author "Dario Sanfilippo";
@@ -532,6 +764,111 @@ sinarctan2(x) = ADAA2(EPS, f, F1, F2, x)
                    const = -1.0; // for F1(0) = 0 to minimise precision loss
                };
            F2(x_F2) = .5 * x_F2 * sqrt(x_F2 ^ 2.0 + 1.0) - .5 * ma.asinh(x_F2);
+      };
+
+
+//-------`(aa.)sinarctanStable`---------------------
+//
+// First-order ADAA sin(atan()) saturator, x / sqrt(1 + x^2), evaluated without a
+// threshold or fallback branch.
+//
+// With F(x) = sqrt(1 + x^2), the difference quotient of `aa.sinarctan` is
+// rewritten as (x[n] + x[n-1]) / (F(x[n]) + F(x[n-1])), which has no
+// cancellation when x[n] is close to x[n-1] and is exact for any pair of
+// samples. The output is delayed by half a sample, and at Nyquist the linear
+// response is zero, as for any first-order ADAA with a one-sample rectangular
+// kernel. See `aa.sinarctanTransparent` for a version with a flat linear response.
+//
+// The domain of this function is ℝ; its theoretical range is [-1.0; 1.0].
+//
+// #### Usage
+// ```
+// sinarctanStable(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// sig = os.tosc(110);
+// sinarctanStable_test = aa.sinarctanStable(5.0 * sig);
+// ```
+//
+// #### References
+//
+// * M. Vicanek, "Note on Alias Suppression in Digital Distortion", 2023
+//   (revised 2024), eq. (9), <https://vicanek.de/articles/AADistortion.pdf>
+//----------------------------------------------
+declare sinarctanStable author "David Braun";
+declare sinarctanStable copyright "Copyright (C) 2026 David Braun";
+declare sinarctanStable license "MIT";
+sinarctanStable(x) = (x + x') / (F(x) + F(x'))
+      with {
+           F(x_F) = sqrt(1.0 + x_F ^ 2.0);
+      };
+
+
+//-------`(aa.)sinarctanTransparent`---------------------
+//
+// First-order ADAA sin(atan()) saturator, x / sqrt(1 + x^2), with a flat
+// magnitude response in the linear regime.
+//
+// The rectangular kernel of the antiderivative method is delayed by half a
+// sample, which gives a lowpass of -6 dB at Nyquist (y = (x[n] + 6 x[n-1] +
+// x[n-2]) / 8 for f(x) = x) instead of the zero of the undelayed kernel. The
+// two zeros of that filter are at z = -1 / (3 + sqrt(8)) and its reciprocal, so
+// two identical one-pole filters, y[n] = (1 + a) x[n] - a y[n-1] with
+// a = 1 / (3 + sqrt(8)), one before and one after the shaper, cancel it. Each
+// has unit gain at DC. In the linear regime the whole chain is then the
+// first-order allpass (a + z^-1) / (1 + a z^-1): its magnitude is flat, and
+// its delay is (1 - a) / (1 + a) = 0.71 samples at DC, rising to
+// (1 + a) / (1 - a) = 1.41 samples at Nyquist.
+//
+// The domain of this function is ℝ; because of the post filter its output can
+// exceed [-1.0; 1.0] by up to about 7 % (a full-scale step peaks at 1.071).
+//
+// #### Usage
+// ```
+// sinarctanTransparent(x) : _
+// ```
+//
+// Where:
+//
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// os = library("oscillators.lib");
+// sig = os.tosc(110);
+// sinarctanTransparent_test = aa.sinarctanTransparent(5.0 * sig);
+// ```
+//
+// #### References
+//
+// * M. Vicanek, "Note on Alias Suppression in Digital Distortion", 2023
+//   (revised 2024), eqs. (4), (6) and (10),
+//   <https://vicanek.de/articles/AADistortion.pdf>
+//----------------------------------------------
+declare sinarctanTransparent author "David Braun";
+declare sinarctanTransparent copyright "Copyright (C) 2026 David Braun";
+declare sinarctanTransparent license "MIT";
+sinarctanTransparent(x) = x : comp : shaper : comp
+      with {
+           a = 1.0 / (3.0 + sqrt(8.0));
+           b = 1.0 + a;
+           comp = *(b) : (+ ~ *(0.0 - a));
+           shaper(v) = 0.25 * ((v + 3.0 * v1) / (F(0.5 * (v + v1)) + F(v1))
+                             + (3.0 * v1 + v2) / (F(v1) + F(0.5 * (v1 + v2))))
+               with {
+                   v1 = v';
+                   v2 = v1';
+                   F(x_F) = sqrt(1.0 + x_F ^ 2.0);
+               };
       };
 
 
@@ -580,13 +917,18 @@ softclipEnv = environment {
 //
 // #### Usage
 // ```
-// _ : aa.softclipQuadratic1 : _
+// softclipQuadratic1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // softclipQuadratic1_test = aa.softclipQuadratic1(sig);
 // ```
 //----------------------------------------------
@@ -605,14 +947,20 @@ softclipQuadratic1 = softclipEnv.softclipQuadratic1;
 //
 // #### Usage
 // ```
-// _ : aa.softclipQuadratic2 : _
+// softclipQuadratic2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // softclipQuadratic2_test = aa.softclipQuadratic2(sig);
+// softclipQuadratic2_fast_test = aa.softclipQuadratic2(0.9*os.tosc(5000));
 // ```
 //----------------------------------------------
 declare softclipQuadratic2 author "David Braun";
@@ -630,13 +978,18 @@ softclipQuadratic2 = softclipEnv.softclipQuadratic2;
 //
 // #### Usage
 // ```
-// _ : aa.tanh1 : _
+// tanh1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // tanh1_test = aa.tanh1(sig);
 // ```
 //----------------------------------------------
@@ -660,13 +1013,18 @@ tanh1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.arctan : _
+// arctan(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arctan_test = aa.arctan(sig);
 // ```
 //-------------------------------------------
@@ -690,14 +1048,20 @@ arctan(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.arctan2 : _
+// arctan2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arctan2_test = aa.arctan2(sig);
+// arctan2_fast_test = aa.arctan2(0.9*os.tosc(5000));
 // ```
 //-------------------------------------------
 declare arctan2 author "Dario Sanfilippo";
@@ -721,13 +1085,18 @@ arctan2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.asinh1 : _
+// asinh1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // asinh1_test = aa.asinh1(sig);
 // ```
 //-------------------------------------------
@@ -754,14 +1123,20 @@ asinh1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.asinh2 : _
+// asinh2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // asinh2_test = aa.asinh2(sig);
+// asinh2_fast_test = aa.asinh2(0.9*os.tosc(5000));
 // ```
 //-------------------------------------------
 declare asinh2 author "Dario Sanfilippo";
@@ -781,6 +1156,275 @@ asinh2(x) = ADAA2(EPS, f, F1, F2, x)
       };
 
 
+//================= Wavefolders ===============
+// Wavefolders reflect the part of the signal that exceeds a threshold back
+// towards zero, as many times as needed to keep the output within the
+// threshold. Their slope stays large however hard they are driven, so they
+// alias much more than saturators at the same drive.
+//
+// The folders below share two parameters: the threshold `t` and a decay
+// factor `r`. At each reflection, the part of the input beyond the threshold
+// is scaled by `r`. With `r = 1` the folds are periodic in the input; with
+// `r < 1` each fold is `1/r` times wider than the previous one, so the
+// output moves more slowly as the input grows. Their antiderivatives are in
+// closed form for any number of folds.
+//
+// The trivial (non-antialiased) curves are not exported; they are the
+// limit of the ADAA forms for slowly varying inputs.
+//============================================
+
+// Internal: the fold geometry shared by the wavefolders below.
+// For |x| > t, k is the number of completed reflections, p in [0; 1) the
+// position within the current fold, s = (-1)^k, and g = r^-(k+1) the
+// reciprocal of the current slope. With e = |x| - t and r < 1, the folds
+// end where e = (2t / (1 - r)) * (r^-n - 1), n = 1, 2, ..., hence
+// k + p' = log(1 + e (1 - r) / (2t)) / -log(r) with p' the fractional part,
+// and p = r (r^-p' - 1) / (1 - r). For r = 1, k + p = e / (2t).
+_wavefold(t0, r0) = environment {
+    t = max(ma.EPSILON, t0);
+    r = _clip(ma.EPSILON, 1.0, r0);
+    a = 0.0 - ma.log1p(r - 1.0);
+    rho = 1.0 / (r * r);
+    excess(x) = max(0.0, abs(x) - t);
+    inside(x) = abs(x) <= t;
+    pos(x) = ba.if(r < 1.0, ma.log1p(excess(x) * (1.0 - r) / (2.0 * t)) / max(a, ma.MIN),
+                   excess(x) / (2.0 * t));
+    k(x) = floor(pos(x));
+    p(x) = ba.if(r < 1.0, r * ma.expm1(a * ph) / max(1.0 - r, ma.MIN), ph)
+        with {
+            ph = pos(x) - k(x);
+        };
+    s(x) = 1.0 - 2.0 * fmod(k(x), 2.0);
+    g(x) = exp(a * (k(x) + 1.0));
+    // ADAA2 takes the antiderivative of x * f(x) (see aa.hardclip2). Fold
+    // k has width w = 2 t g and starts at v = t + 2 t (r^-k - 1) / (1 - r);
+    // in it f = s t h(q), q in [0; 1], with h odd about q = 1/2. With H0(p)
+    // and H1(p) the integrals of h(q) and q h(q) over [0; p], fold k adds
+    // s t w (v H0 + w H1), and the completed folds, an alternating geometric
+    // series in rho = r^-2, add 4 t^3 H1(1) (rho - s g^2) / (1 + rho). The
+    // terms are grouped so that none is much larger than the result.
+    xf2(H0, H1, H1full, x) = ma.signum(x) * (t ^ 3.0 / 3.0 + cst + part)
+        with {
+            w = 2.0 * t * g(x);
+            pk = p(x);
+            v = t + 2.0 * t * ba.if(r < 1.0, ma.expm1(a * k(x)) / max(1.0 - r, ma.MIN), k(x));
+            rr = r * r / (1.0 + r * r);
+            cst = 4.0 * t ^ 3.0 * H1full * (1.0 - rr);
+            part = s(x) * t * w * (v * H0(pk) + w * (H1(pk) - H1full * rr));
+        };
+
+    // triangle: within a fold the output goes linearly from s t to -s t
+    triF(x) = ba.if(inside(x), x, ma.signum(x) * s(x) * t * (1.0 - 2.0 * p(x)));
+    triF1(x) = ba.if(inside(x), .5 * x * x,
+                     .5 * t * t + 2.0 * t * t * s(x) * g(x) * p(x) * (1.0 - p(x)));
+    triF2(x) = ba.if(inside(x), x * x * x / 3.0, xf2(H0, H1, -1.0 / 6.0, x))
+        with {
+            H0(q) = q - q * q;
+            H1(q) = q * q * (.5 - 2.0 * q / 3.0);
+        };
+
+    // sine: within a fold the output goes from s t to -s t as s t cos(pi p)
+    // sin(pi q) and 1 - cos(pi q) are written to stay accurate in float
+    // near q = 0 and q = 1, where the large fold widths multiply them
+    sinpi(q) = sin(ma.PI * min(q, 1.0 - q));
+    sinF(x) = ba.if(inside(x), x, ma.signum(x) * s(x) * t * sin(ma.PI * (.5 - p(x))));
+    sinF1(x) = ba.if(inside(x), .5 * x * x,
+                     .5 * t * t + 2.0 * t * t * s(x) * g(x) * sinpi(p(x)) / ma.PI);
+    sinF2(x) = ba.if(inside(x), x * x * x / 3.0, xf2(H0, H1, -2.0 / (ma.PI * ma.PI), x))
+        with {
+            H0(q) = sinpi(q) / ma.PI;
+            H1(q) = q * H0(q) - 2.0 * (sin(.5 * ma.PI * q) / ma.PI) ^ 2.0;
+        };
+};
+
+
+//-------`(aa.)triangleFold1`---------------------
+//
+// First-order ADAA triangle wavefolder.
+//
+// The input passes unchanged between `-t` and `t`. Beyond, it is reflected
+// back linearly, as many times as needed. With `r = 1` this is the classic
+// triangle folder: for `|x| > t` the output is a triangle wave of the input
+// with period `4t`. With `r < 1` the excess is scaled by `r` at every
+// reflection: after k reflections the slope is `r^k` and the fold is
+// `2t / r^k` wide.
+//
+// The domain of this function is ℝ; its theoretical range is [-t; t].
+//
+// #### Usage
+// ```
+// triangleFold1(t, r, x) : _
+// ```
+//
+// Where:
+//
+// * `t`: the threshold, > 0; the output stays within [-t; t] (in single
+//   precision, within 1.004 t for inputs up to 20000 t)
+// * `r`: the decay factor of the excess at each reflection, in (0; 1];
+//   1 for periodic folding
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// foldSig = 4.0 * no.noise;
+// foldTri = 1.0 - abs(2.0 * ba.period(P) / P - 1.0) with { P = int(ma.SR / 10); };
+// triangleFold1_test = aa.triangleFold1(0.5, 0.9, foldSig);
+// triangleFold1_slider_test = aa.triangleFold1(hslider("t", 0.5, 0.05, 1.0, 0.01), hslider("r", 0.9, 0.5, 1.0, 0.001), foldSig);
+// triangleFold1_modulated_test = aa.triangleFold1(0.05 + 0.95 * (1.0 - foldTri), 0.5 + 0.5 * foldTri, foldSig);
+// ```
+//---------------------------------------------
+declare triangleFold1 author "David Braun";
+declare triangleFold1 copyright "Copyright (C) 2026 David Braun";
+declare triangleFold1 license "MIT";
+triangleFold1(t, r, x) = ADAA1(EPS, fold.triF, fold.triF1, x)
+      with {
+           EPS = .001;
+           fold = _wavefold(t, r);
+      };
+
+
+//-------`(aa.)triangleFold2`---------------------
+//
+// Second-order ADAA triangle wavefolder. Same curve and parameters as
+// `aa.triangleFold1`.
+//
+// The domain of this function is ℝ; its theoretical range is [-t; t].
+//
+// #### Usage
+// ```
+// triangleFold2(t, r, x) : _
+// ```
+//
+// Where:
+//
+// * `t`: the threshold, > 0; the output stays within [-t; t] in double
+//   precision; in single precision it can exceed t once |x| reaches a few
+//   thousand times t (up to 1.2 t at 6000 t and 8 t at 20000 t, with t = 0.05
+//   and r = 0.5), by cancellation in the ADAA2 formula
+// * `r`: the decay factor of the excess at each reflection, in (0; 1];
+//   1 for periodic folding
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// foldSig = 4.0 * no.noise;
+// foldTri = 1.0 - abs(2.0 * ba.period(P) / P - 1.0) with { P = int(ma.SR / 10); };
+// triangleFold2_test = aa.triangleFold2(0.5, 0.9, foldSig);
+// triangleFold2_slider_test = aa.triangleFold2(hslider("t", 0.5, 0.05, 1.0, 0.01), hslider("r", 0.9, 0.5, 1.0, 0.001), foldSig);
+// triangleFold2_modulated_test = aa.triangleFold2(0.05 + 0.95 * (1.0 - foldTri), 0.5 + 0.5 * foldTri, foldSig);
+// ```
+//---------------------------------------------
+declare triangleFold2 author "David Braun";
+declare triangleFold2 copyright "Copyright (C) 2026 David Braun";
+declare triangleFold2 license "MIT";
+triangleFold2(t, r, x) = ADAA2(EPS, fold.triF, fold.triF1, fold.triF2, x)
+      with {
+           EPS = .001;
+           fold = _wavefold(t, r);
+      };
+
+
+//-------`(aa.)sineFold1`---------------------
+//
+// First-order ADAA sine wavefolder.
+//
+// The input passes unchanged between `-t` and `t`. Beyond, each fold is a
+// half-period of a cosine that goes from one threshold to the other, so the
+// slope is 1 inside and 0 at the turning points. With `r = 1` the output for
+// `|x| > t` is `t * sin(pi * x / (2t))`. With `r < 1` each fold is `1/r`
+// times wider than the previous one, as for `aa.triangleFold1`: for
+// `|x| > t` the output is that of the triangle folder `y` passed through
+// `t * sin(pi * y / (2t))`.
+//
+// The domain of this function is ℝ; its theoretical range is [-t; t].
+//
+// #### Usage
+// ```
+// sineFold1(t, r, x) : _
+// ```
+//
+// Where:
+//
+// * `t`: the threshold, > 0; the output stays within [-t; t] (in single
+//   precision, within 1.004 t for inputs up to 20000 t)
+// * `r`: the decay factor of the fold width, in (0; 1]; 1 for periodic folding
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// foldSig = 4.0 * no.noise;
+// foldTri = 1.0 - abs(2.0 * ba.period(P) / P - 1.0) with { P = int(ma.SR / 10); };
+// sineFold1_test = aa.sineFold1(0.5, 0.8, foldSig);
+// sineFold1_slider_test = aa.sineFold1(hslider("t", 0.5, 0.05, 1.0, 0.01), hslider("r", 0.8, 0.5, 1.0, 0.001), foldSig);
+// sineFold1_modulated_test = aa.sineFold1(0.05 + 0.95 * (1.0 - foldTri), 0.5 + 0.5 * foldTri, foldSig);
+// ```
+//---------------------------------------------
+declare sineFold1 author "David Braun";
+declare sineFold1 copyright "Copyright (C) 2026 David Braun";
+declare sineFold1 license "MIT";
+sineFold1(t, r, x) = ADAA1(EPS, fold.sinF, fold.sinF1, x)
+      with {
+           EPS = .001;
+           fold = _wavefold(t, r);
+      };
+
+
+//-------`(aa.)sineFold2`---------------------
+//
+// Second-order ADAA sine wavefolder. Same curve and parameters as
+// `aa.sineFold1`.
+//
+// The domain of this function is ℝ; its theoretical range is [-t; t].
+//
+// #### Usage
+// ```
+// sineFold2(t, r, x) : _
+// ```
+//
+// Where:
+//
+// * `t`: the threshold, > 0; the output stays within [-t; t] in double
+//   precision; in single precision it can exceed t once |x| reaches a few
+//   thousand times t (up to 1.2 t at 6000 t and 8 t at 20000 t, with t = 0.05
+//   and r = 0.5), by cancellation in the ADAA2 formula
+// * `r`: the decay factor of the fold width, in (0; 1]; 1 for periodic folding
+// * `x`: input signal
+//
+// #### Test
+// ```
+// aa = library("aanl.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// foldSig = 4.0 * no.noise;
+// foldTri = 1.0 - abs(2.0 * ba.period(P) / P - 1.0) with { P = int(ma.SR / 10); };
+// sineFold2_test = aa.sineFold2(0.5, 0.8, foldSig);
+// sineFold2_slider_test = aa.sineFold2(hslider("t", 0.5, 0.05, 1.0, 0.01), hslider("r", 0.8, 0.5, 1.0, 0.001), foldSig);
+// sineFold2_modulated_test = aa.sineFold2(0.05 + 0.95 * (1.0 - foldTri), 0.5 + 0.5 * foldTri, foldSig);
+// ```
+//---------------------------------------------
+declare sineFold2 author "David Braun";
+declare sineFold2 copyright "Copyright (C) 2026 David Braun";
+declare sineFold2 license "MIT";
+sineFold2(t, r, x) = ADAA2(EPS, fold.sinF, fold.sinF1, fold.sinF2, x)
+      with {
+           EPS = .001;
+           fold = _wavefold(t, r);
+      };
+
+
 //================= Trigonometry ===============
 // These functions are reliable if input signals are within their domains.
 //============================================
@@ -793,13 +1437,18 @@ asinh2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.cosine1 : _
+// cosine1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // cosine1_test = aa.cosine1(sig);
 // ```
 //-------------------------------------------
@@ -823,14 +1472,20 @@ cosine1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.cosine2 : _
+// cosine2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // cosine2_test = aa.cosine2(sig);
+// cosine2_fast_test = aa.cosine2(0.9*os.tosc(5000));
 // ```
 //-------------------------------------------
 declare cosine2 author "Dario Sanfilippo";
@@ -855,13 +1510,18 @@ cosine2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.arccos : _
+// arccos(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arccos_test = aa.arccos(sig);
 // ```
 //------------------------------------------
@@ -892,14 +1552,22 @@ arccos(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.arccos2 : _
+// arccos2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arccos2_test = aa.arccos2(sig);
+// arccos2_noise_test = aa.arccos2(no.noise)
+//     with { no = library("noises.lib"); };
+// arccos2_fast_test = aa.arccos2(0.9*os.tosc(5000));
 // ```
 //--------------------------------------------
 declare arccos2 author "Dario Sanfilippo";
@@ -915,7 +1583,7 @@ arccos2(x) = ADAA2(EPS, f, F1, F2, x)
                    const = 1.0; // for F1(0) = 0 to minimise precision loss
                };
            F2(x_F2) = .25 * (2.0 * x_F2 ^ 2.0 * f(x_F2) + Rasin(x_F2) -
-               Rsqrt(1.0 - x_F2 ^ 2.0));
+               x_F2 * Rsqrt(1.0 - x_F2 ^ 2.0));
       };
 
 
@@ -927,14 +1595,19 @@ arccos2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.acosh1 : _
+// acosh1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
 // acoshDomainSig = 1.0 + abs(sig);
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // acosh1_test = aa.acosh1(acoshDomainSig);
 // ```
 //------------------------------------------
@@ -961,15 +1634,21 @@ acosh1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.acosh2 : _
+// acosh2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
 // acoshDomainSig = 1.0 + abs(sig);
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // acosh2_test = aa.acosh2(acoshDomainSig);
+// acosh2_fast_test = aa.acosh2(1.0 + abs(0.9*os.tosc(5000)));
 // ```
 //-------------------------------------------
 declare acosh2 author "Dario Sanfilippo";
@@ -995,13 +1674,18 @@ acosh2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.sine : _
+// sine(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // sine_test = aa.sine(sig);
 // ```
 //----------------------------------------
@@ -1025,14 +1709,20 @@ sine(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.sine2 : _
+// sine2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // sine2_test = aa.sine2(sig);
+// sine2_fast_test = aa.sine2(0.9*os.tosc(5000));
 // ```
 //----------------------------------------
 declare sine2 author "Dario Sanfilippo";
@@ -1057,13 +1747,18 @@ sine2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.arcsin : _
+// arcsin(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arcsin_test = aa.arcsin(sig);
 // ```
 //------------------------------------------
@@ -1094,14 +1789,20 @@ arcsin(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.arcsin2 : _
+// arcsin2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // arcsin2_test = aa.arcsin2(sig);
+// arcsin2_fast_test = aa.arcsin2(0.9*os.tosc(5000));
 // ```
 //------------------------------------------
 declare arcsin2 author "Dario Sanfilippo";
@@ -1129,15 +1830,20 @@ arcsin2(x) = ADAA2(EPS, f, F1, F2, x)
 //
 // #### Usage
 // ```
-// _ : aa.tangent : _
+// tangent(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // ma = library("maths.lib");
 // os = library("oscillators.lib");
 // tanDomainSig = 0.25 * ma.PI * sig;
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // tangent_test = aa.tangent(tanDomainSig);
 // ```
 //------------------------------------------
@@ -1161,14 +1867,19 @@ tangent(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.atanh1 : _
+// atanh1(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
 // atanhDomainSig = 0.8 * sig;
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // atanh1_test = aa.atanh1(atanhDomainSig);
 // ```
 //------------------------------------------
@@ -1192,15 +1903,21 @@ atanh1(x) = ADAA1(EPS, f, F1, x)
 //
 // #### Usage
 // ```
-// _ : aa.atanh2 : _
+// atanh2(x) : _
 // ```
+//
+// Where:
+//
+// * `x`: input signal
+//
 // #### Test
 // ```
 // aa = library("aanl.lib");
 // os = library("oscillators.lib");
 // atanhDomainSig = 0.8 * sig;
-// sig = os.osc(110);
+// sig = os.tosc(110);
 // atanh2_test = aa.atanh2(atanhDomainSig);
+// atanh2_fast_test = aa.atanh2(0.8*os.tosc(5000));
 // ```
 //------------------------------------------
 declare atanh2 author "Dario Sanfilippo";

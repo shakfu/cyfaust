@@ -29,6 +29,7 @@
 #include <map>
 #include <vector>
 #include <assert.h>
+#include <stdio.h>
 
 #ifdef _WIN32
 # pragma warning (disable: 4100)
@@ -151,6 +152,11 @@ class GUI : public UI
             fGuiList.remove(this);
         }
 
+        // A GUI is neither copyable nor movable: its address is in fGuiList, each of its
+        // items keeps a pointer to it, and a copy would delete the same items a second time
+        GUI(const GUI&) = delete;
+        GUI& operator=(const GUI&) = delete;
+
         // -- registerZone(z,c) : zone management
         
         void registerZone(FAUSTFLOAT* z, uiItemBase* c)
@@ -162,7 +168,9 @@ class GUI : public UI
         void updateZone(FAUSTFLOAT* z)
         {
             FAUSTFLOAT v = *z;
-            clist* cl = fZoneMap[z];
+            zmap::iterator it = fZoneMap.find(z);
+            if (it == fZoneMap.end()) return;
+            clist* cl = it->second;
             for (const auto& c : *cl) {
                 if (c->cache() != v) c->reflectZone();
             }
@@ -171,7 +179,10 @@ class GUI : public UI
         void updateAllZones()
         {
             for (const auto& m : fZoneMap) {
-                updateZone(m.first);
+                FAUSTFLOAT v = *m.first;
+                for (const auto& c : *m.second) {
+                    if (c->cache() != v) c->reflectZone();
+                }
             }
         }
     

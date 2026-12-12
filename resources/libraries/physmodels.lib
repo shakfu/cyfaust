@@ -81,7 +81,7 @@ closed source license or any other license if you decide so.
 import("stdfaust.lib");
 
 declare name "Faust Physical Models Library";
-declare version "1.2.0";
+declare version "1.2.15";
 
 /*
 TODO:
@@ -109,6 +109,13 @@ TODO:
 // ```
 // speedOfSound : _
 // ```
+//
+// #### Test
+// ```
+// pm = library("physmodels.lib");
+// speedOfSound_test = pm.speedOfSound;
+// ```
+//
 //--------------------------------------
 speedOfSound = 340;
 
@@ -121,6 +128,13 @@ speedOfSound = 340;
 // ```
 // maxLength : _
 // ```
+//
+// #### Test
+// ```
+// pm = library("physmodels.lib");
+// maxLength_test = pm.maxLength;
+// ```
+//
 //--------------------------------------
 maxLength = 3;
 
@@ -203,17 +217,20 @@ l2s(l) = l*ma.SR/speedOfSound;
 
 //--------------`(pm.)basicBlock`----------
 // Empty bidirectional block to be used with [`chain`](#chain): 3 signals ins
-// and 3 signals out.
+// and 3 signals out. Any bidirectional block with 3 inputs and 3 outputs can
+// take its place in a [`chain`](#chain).
 //
 // #### Usage
 //
 // ```
-// chain(basicBlock : basicBlock : etc.)
+// _,_,_ : basicBlock : _,_,_
 // ```
 //
-// Where:
+// #### Example
 //
-// * `basicBlock`: any bidirectional block with 3 inputs and 3 outputs
+// ```
+// chain(basicBlock : basicBlock : basicBlock)
+// ```
 //
 // #### Test
 // ```
@@ -235,17 +252,15 @@ basicBlock = _,_,_;
 // #### Usage
 //
 // ```
-// leftGoingWaves,rightGoingWaves,mixedOutput : chain( A : B ) : leftGoingWaves,rightGoingWaves,mixedOutput
-// with {
-//    A = _,_,_;
-//    B = _,_,_;
-// };
+// A = _,_,_;
+// B = _,_,_;
+// _,_,_ : chain(A : B) : _,_,_
 // ```
 //
 // Where:
 //
-// * `A`: first bidirectional block in the chain
-// * `B`: next bidirectional block in the chain
+// * `A`: first bidirectional block in the chain (3 inputs, 3 outputs)
+// * `B`: next bidirectional block in the chain (3 inputs, 3 outputs)
 //
 // #### Test
 // ```
@@ -262,14 +277,18 @@ chain(A) = A;
 // #### Usage
 //
 // ```
-// model(x) = chain(A : inLeftWave(x) : B)
+// _,_,_ : inLeftWave(x) : _,_,_
 // ```
 //
 // Where:
 //
-// * `A`: preceding bidirectional block
 // * `x`: signal added to the left-going wave
-// * `B`: following bidirectional block
+//
+// #### Example
+//
+// ```
+// model(x) = chain(A : inLeftWave(x) : B);
+// ```
 //
 // #### Test
 // ```
@@ -285,14 +304,18 @@ inLeftWave(x) = +(x),_,_;
 // #### Usage
 //
 // ```
-// model(x) = chain(A : inRightWave(x) : B)
+// _,_,_ : inRightWave(x) : _,_,_
 // ```
 //
 // Where:
 //
-// * `A`: preceding bidirectional block
 // * `x`: signal added to the right-going wave
-// * `B`: following bidirectional block
+//
+// #### Example
+//
+// ```
+// model(x) = chain(A : inRightWave(x) : B);
+// ```
 //
 // #### Test
 // ```
@@ -309,14 +332,18 @@ inRightWave(x) = _,+(x),_;
 // #### Usage
 //
 // ```
-// model(x) = chain(A : in(x) : B)
+// _,_,_ : in(x) : _,_,_
 // ```
 //
 // Where:
 //
-// * `A`: preceding bidirectional block
 // * `x`: signal added to both left- and right-going waves
-// * `B`: following bidirectional block
+//
+// #### Example
+//
+// ```
+// model(x) = chain(A : in(x) : B);
+// ```
 //
 // #### Test
 // ```
@@ -332,13 +359,14 @@ in(x) = +(x),+(x),_;
 // #### Usage
 //
 // ```
-// chain(A : outLeftWave : B)
+// _,_,_ : outLeftWave : _,_,_
 // ```
 //
-// Where:
+// #### Example
 //
-// * `A`: preceding bidirectional block
-// * `B`: following bidirectional block
+// ```
+// chain(A : outLeftWave : B)
+// ```
 //
 // #### Test
 // ```
@@ -354,13 +382,14 @@ outLeftWave(x,y,s) = x,y,x+s;
 // #### Usage
 //
 // ```
-// chain(A : outRightWave : B)
+// _,_,_ : outRightWave : _,_,_
 // ```
 //
-// Where:
+// #### Example
 //
-// * `A`: preceding bidirectional block
-// * `B`: following bidirectional block
+// ```
+// chain(A : outRightWave : B)
+// ```
 //
 // #### Test
 // ```
@@ -377,13 +406,14 @@ outRightWave(x,y,s) = x,y,y+s;
 // #### Usage
 //
 // ```
-// chain(A : out : B)
+// _,_,_ : out : _,_,_
 // ```
 //
-// Where:
+// #### Example
 //
-// * `A`: preceding bidirectional block
-// * `B`: following bidirectional block
+// ```
+// chain(A : out : B)
+// ```
 //
 // #### Test
 // ```
@@ -449,7 +479,8 @@ terminations(a,b,c) = (_,ro.crossnn(1),_,_ : +,+,_ : b) ~ (a,c : ro.crossnn(1));
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// lTermination_test = 0.25, -0.15, 0.05 : pm.lTermination(*(-1), pm.basicBlock);
+// no = library("noises.lib");
+// lTermination_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.lTermination(*(-1), pm.basicBlock);
 // ```
 //----------------------------------------
 lTermination(a,b) = (ro.crossnn(1),_,_ : _,+,_ : b) ~ a;
@@ -478,7 +509,8 @@ lTermination(a,b) = (ro.crossnn(1),_,_ : _,+,_ : b) ~ a;
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// rTermination_test = 0.25, -0.15, 0.05 : pm.rTermination(pm.basicBlock, *(-1));
+// no = library("noises.lib");
+// rTermination_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.rTermination(pm.basicBlock, *(-1));
 // ```
 //----------------------------------------
 rTermination(b,c) = (_,_,_,_ : +,_,_ : b) ~ (!,c);
@@ -491,7 +523,12 @@ rTermination(b,c) = (_,_,_,_ : +,_,_ : b) ~ (!,c);
 // ```
 // closeIns : _,_,_
 // ```
-// Typical use: `closeIns : chain(...) : _,_,_`
+//
+// #### Example
+//
+// ```
+// closeIns : chain(A : B) : _,_,_
+// ```
 //
 // #### Test
 // ```
@@ -508,7 +545,13 @@ closeIns = 0,0,0;
 // #### Usage
 //
 // ```
-// _,_,_ : chain(...) : _
+// _,_,_ : closeOuts : _
+// ```
+//
+// #### Example
+//
+// ```
+// _,_,_ : chain(A : B) : closeOuts : _
 // ```
 //
 // #### Test
@@ -526,12 +569,18 @@ closeOuts = !,!,_;
 // #### Usage
 //
 // ```
-// endChain(chain(...)) : _
+// endChain(b) : _
 // ```
 //
 // Where:
 //
-// * `b`: bidirectional chain to close on all non-audio ports
+// * `b`: bidirectional chain to close on all non-audio ports (3 inputs, 3 outputs)
+//
+// #### Example
+//
+// ```
+// endChain(chain(A : B)) : _
+// ```
 //
 // #### Test
 // ```
@@ -561,7 +610,10 @@ endChain(b) = closeIns : b : closeOuts;
 // #### Usage
 //
 // ```
-// chain(A : waveguideUd(nMax,n) : B)
+// _,_,_ : waveguideUd(nMax,n) : _,_,_
+// _,_,_ : waveguideFd(nMax,n) : _,_,_
+// _,_,_ : waveguideFd2(nMax,n) : _,_,_
+// _,_,_ : waveguideFd4(nMax,n) : _,_,_
 // ```
 //
 // Where:
@@ -569,13 +621,20 @@ endChain(b) = closeIns : b : closeOuts;
 // * `nMax`: the maximum length of the delays in the waveguide
 // * `n`: the length of the delay lines in samples.
 //
+// #### Example
+//
+// ```
+// chain(A : waveguideUd(nMax,n) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// waveguideUd_test = 0.25, -0.15, 0.05 : pm.waveguideUd(512, 32);
-// waveguideFd_test = 0.25, -0.15, 0.05 : pm.waveguideFd(512, 32);
-// waveguideFd2_test = 0.25, -0.15, 0.05 : pm.waveguideFd2(512, 32);
-// waveguideFd4_test = 0.25, -0.15, 0.05 : pm.waveguideFd4(512, 32);
+// no = library("noises.lib");
+// waveguideUd_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.waveguideUd(512, 32);
+// waveguideFd_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.waveguideFd(512, 32);
+// waveguideFd2_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.waveguideFd2(512, 32);
+// waveguideFd4_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.waveguideFd4(512, 32);
 // ```
 //----------------------------------
 waveguideUd(nMax,n) = par(i,2,de.delay(nMax,n)),_;
@@ -590,7 +649,7 @@ waveguideFd4(nMax,n) = par(i,2,de.fdelay4(nMax,n)),_;
 // #### Usage
 //
 // ```
-// chain(A : waveguide(nMax,n) : B)
+// _,_,_ : waveguide(nMax,n) : _,_,_
 // ```
 //
 // Where:
@@ -598,10 +657,17 @@ waveguideFd4(nMax,n) = par(i,2,de.fdelay4(nMax,n)),_;
 // * `nMax`: the maximum length of the delays in the waveguide
 // * `n`: the length of the delay lines in samples.
 //
+// #### Example
+//
+// ```
+// chain(A : waveguide(nMax,n) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// waveguide_test = 0.25, -0.15, 0.05 : pm.waveguide(512, 32);
+// no = library("noises.lib");
+// waveguide_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.waveguide(512, 32);
 // ```
 //----------------------------------
 waveguide(nMax,n) = waveguideFd4(nMax,n);
@@ -628,7 +694,7 @@ waveguide(nMax,n) = waveguideFd4(nMax,n);
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// bridgeFilter_test = os.osc(110) : pm.bridgeFilter(0.6, 0.4);
+// bridgeFilter_test = os.tosc(110) : pm.bridgeFilter(0.6, 0.4);
 // ```
 //----------------------------------
 // TODO: perhaps, the coefs of this filter should be adapted in function of SR
@@ -658,22 +724,57 @@ with {
 // * `t60`: mode resonance duration (in seconds)
 // * `gain`: mode gain (0-1)
 //
+// #### Method
+//
+// The filter is the biquad `(1 - z^-2)/(1 - 2*r*cos(w)*z^-1 + r^2*z^-2)`,
+// poles at radius `r = 0.001^(1/(t60*SR))` and angle `w = 2*pi*freq/SR`,
+// scaled by `gain`. With a long `t60` or a high sample rate, the poles come
+// very close to z = 1, and a direct-form realization loses them in float:
+// its coefficients round to within one ulp of 2 and 1, and a bell or marimba
+// mode drifted by up to 5 % from its double output at 192 kHz. The same
+// transfer function is computed instead by a Chamberlin state-variable
+// filter, whose coefficients are the distance of the pole to z = 1,
+// `f^2 = |1 - p|^2`, and the damping `f*q = 1 - r^2`: both are small numbers
+// kept with full relative precision, from `t = tanh(ln(1000)/(2*t60*SR))` and
+// `sin(w/2)^2`, where `1 - r = 2*t/(1 + t)`. Its bandpass output gives the
+// biquad once the input goes through `1 + z^-1`, and its lowpass state is
+// kept divided by `f`. Each state is updated by adding a small increment,
+// never multiplied by a coefficient close to 1, which is what keeps the
+// poles in float. It costs three multiplications per sample, `gain`
+// included; the float output stays within 1e-5 of the double one.
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// modeFilter_test = os.osc(110) : pm.modeFilter(440, 1.5, 0.8);
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// modeFilter_test = os.tosc(110) : pm.modeFilter(440, 1.5, 0.8);
+// modeFilter_modulated_test = 0.01*no.noise : pm.modeFilter(50*pow(100, tri), 1, 0.8) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// modeFilter_jump_test = 0.01*no.noise : pm.modeFilter(50*pow(100, sq), 1, 0.8) with { P = int(ma.SR/10); sq = ba.period(2*P) < P; };
+// modeFilter_long_test = no.noise : pm.modeFilter(80, 8, 0.1);
 // ```
 //----------------------------------
-modeFilter(freq,t60,gain) = fi.tf2(b0,b1,b2,a1,a2)*gain
+modeFilter(freq,t60,gain,x) = tick ~ (_,_) : !,_
 with {
-    b0 = 1;
-    b1 = 0;
-    b2 = -1;
-    w = 2*ma.PI*freq/ma.SR;
-    r = pow(0.001,1/float(t60*ma.SR));
-    a1 = -2*r*cos(w);
-    a2 = r^2;
+    // r = exp(-u), u = ln(1000)/(t60*SR): 1 - r = 2*t/(1 + t) with
+    // t = tanh(u/2), accurate for small u
+    t = ma.tanh(0.5*log(1000.0)/float(t60*ma.SR));
+    sw = sin(ma.PI*freq/ma.SR)^2; // sin(w/2)^2
+    B0 = t*t + (1 - t*t)*sw;      // |1 - p|^2*(1 + t)^2/4
+    // Chamberlin coefficients f^2, f*q/f^2, and the input gain gain/f^2. The
+    // min() keeps each one a single constant: the Faust normalizer would
+    // otherwise fold its division into the per-sample expression.
+    f2 = min(4*B0/((1 + t)*(1 + t)), ma.MAX);
+    qq = min(t/B0, ma.MAX);
+    // the peak gain of the mode is 1/(1 - r), in t60*SR: `gain` is referred to 44.1 kHz
+    gi = min(gain*44100/ma.SR*(1 + t)*(1 + t)/(4*B0), ma.MAX);
+    // l = lowpass/f, bp = bandpass; the input is (1 + z^-1)*x
+    tick(l, bp) = ln, bp + f2*(gi*(x + x') - ln - qq*bp)
+    with {
+        ln = l + bp;
+    };
 };
 
 
@@ -688,7 +789,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(A : stringSegment(maxLength,length) : B)
+// _,_,_ : stringSegment(maxLength,length) : _,_,_
 // ```
 //
 // Where:
@@ -696,10 +797,17 @@ with {
 // * `maxLength`: the maximum length of the string in meters (should be static)
 // * `length`: the length of the string in meters
 //
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// stringSegment_test = 0.25, -0.15, 0.05 : pm.stringSegment(1.0, 0.5);
+// no = library("noises.lib");
+// stringSegment_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.stringSegment(1.0, 0.5);
 // ```
 //----------------------------------
 stringSegment(maxLength,length) = waveguide(nMax,n)
@@ -718,7 +826,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : openString(length,stiffness,pluckPosition,excitation) : ...)
+// _,_,_ : openString(length,stiffness,pluckPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -727,6 +835,12 @@ with {
 // * `stiffness`: the stiffness of the string (0-1) (1 for max stiffness)
 // * `pluckPosition`: excitation position (0-1) (1 is bottom)
 // * `excitation`: the excitation signal
+//
+// #### Example
+//
+// ```
+// chain(A : openString(length,stiffness,pluckPosition,excitation) : B)
+// ```
 //
 // #### Test
 // ```
@@ -752,7 +866,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : nylonString(length,pluckPosition,excitation) : ...)
+// _,_,_ : nylonString(length,pluckPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -760,6 +874,12 @@ with {
 // * `length`: the length of the string in meters
 // * `pluckPosition`: excitation position (0-1) (1 is bottom)
 // * `excitation`: the excitation signal
+//
+// #### Example
+//
+// ```
+// chain(A : nylonString(length,pluckPosition,excitation) : B)
+// ```
 //
 // #### Test
 // ```
@@ -783,7 +903,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : steelString(length,pluckPosition,excitation) : ...)
+// _,_,_ : steelString(length,pluckPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -791,6 +911,12 @@ with {
 // * `length`: the length of the string in meters
 // * `pluckPosition`: excitation position (0-1) (1 is bottom)
 // * `excitation`: the excitation signal
+//
+// #### Example
+//
+// ```
+// chain(A : steelString(length,pluckPosition,excitation) : B)
+// ```
 //
 // #### Test
 // ```
@@ -817,7 +943,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : openStringPick(length,stiffness,pluckPosition,excitation) : ...)
+// _,_,_ : openStringPick(length,stiffness,pluckPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -827,10 +953,18 @@ with {
 // * `pluckPosition`: excitation position (0-1) (1 is bottom)
 // * `excitation`: the excitation signal
 //
+// #### Example
+//
+// ```
+// chain(A : openStringPick(length,stiffness,pluckPosition,excitation) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// openStringPick_test = pm.endChain(pm.openStringPick(0.8, 0.4, 0.3, pm.impulseExcitation(button("pm.openStringPick/gate"))));
+// no = library("noises.lib");
+// ba = library("basics.lib");
+// openStringPick_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.openStringPick(0.8, 0.4, 0.3, pm.impulseExcitation(ba.pulse(64)));
 // ```
 //----------------------------------
 openStringPick(length,stiffness,pluckPosition,excitation) = strChain
@@ -853,7 +987,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : openStringPickUp(length,stiffness,pluckPosition,pickupPosition,excitation) : ...)
+// _,_,_ : openStringPickUp(length,stiffness,pluckPosition,pickupPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -865,10 +999,18 @@ with {
 // * `pickupPosition`: position of the pickup on the string (0-1) (1 is bottom)
 // * `excitation`: the excitation signal
 //
+// #### Example
+//
+// ```
+// chain(A : openStringPickUp(length,stiffness,pluckPosition,pickupPosition,excitation) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// openStringPickUp_test = pm.endChain(pm.openStringPickUp(0.8, 0.4, 0.6, 0.7, pm.impulseExcitation(button("pm.openStringPickUp/gate"))));
+// no = library("noises.lib");
+// ba = library("basics.lib");
+// openStringPickUp_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.openStringPickUp(0.8, 0.4, 0.6, 0.7, pm.impulseExcitation(ba.pulse(64)));
 // ```
 //----------------------------------
 openStringPickUp(length,stiffness,pluckPosition,pickupPosition,excitation) = strChain
@@ -894,7 +1036,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : openStringPickDown(length,stiffness,pluckPosition,pickupPosition,excitation) : ...)
+// _,_,_ : openStringPickDown(length,stiffness,pluckPosition,pickupPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -906,10 +1048,18 @@ with {
 // and the excitation position (0-1) (1 is excitation position)
 // * `excitation`: the excitation signal
 //
+// #### Example
+//
+// ```
+// chain(A : openStringPickDown(length,stiffness,pluckPosition,pickupPosition,excitation) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// openStringPickDown_test = pm.endChain(pm.openStringPickDown(0.8, 0.4, 0.6, 0.5, pm.impulseExcitation(button("pm.openStringPickDown/gate"))));
+// no = library("noises.lib");
+// ba = library("basics.lib");
+// openStringPickDown_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.openStringPickDown(0.8, 0.4, 0.6, 0.5, pm.impulseExcitation(ba.pulse(64)));
 // ```
 //----------------------------------
 openStringPickDown(length,stiffness,pluckPosition,pickupPosition,excitation) =
@@ -942,13 +1092,18 @@ with {
 // ```
 // _ : ksReflexionFilter : _
 // ```
-// Typical use: `terminations(_,chain(...),ksReflexionFilter)`
+//
+// #### Example
+//
+// ```
+// terminations(_,chain(A : B),ksReflexionFilter)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// ksReflexionFilter_test = os.osc(220) : pm.ksReflexionFilter;
+// ksReflexionFilter_test = os.tosc(220) : pm.ksReflexionFilter;
 // ```
 //----------------------------------
 ksReflexionFilter = _ <: (_+_')/2;
@@ -961,14 +1116,20 @@ ksReflexionFilter = _ <: (_+_')/2;
 // #### Usage
 //
 // ```
-// _,_,_ : rStringRigidTermination
+// _,_,_ : rStringRigidTermination : _,_,_
 // ```
-// Typical use: `chain(rStringRigidTermination : stringSegment : ...)`
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : rStringRigidTermination)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// rStringRigidTermination_test = 0.25, -0.15, 0.05 : pm.rStringRigidTermination;
+// no = library("noises.lib");
+// rStringRigidTermination_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.rStringRigidTermination;
 // ```
 //----------------------------------
 rStringRigidTermination = rTermination(basicBlock,*(-1));
@@ -981,14 +1142,20 @@ rStringRigidTermination = rTermination(basicBlock,*(-1));
 // #### Usage
 //
 // ```
-// _,_,_ : lStringRigidTermination
+// _,_,_ : lStringRigidTermination : _,_,_
 // ```
-// Typical use: `chain(... : stringSegment : lStringRigidTermination)`
+//
+// #### Example
+//
+// ```
+// chain(lStringRigidTermination : stringSegment(maxLength,length) : B)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// lStringRigidTermination_test = 0.25, -0.15, 0.05 : pm.lStringRigidTermination;
+// no = library("noises.lib");
+// lStringRigidTermination_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.lStringRigidTermination;
 // ```
 //----------------------------------
 lStringRigidTermination = lTermination(*(-1),basicBlock);
@@ -1004,14 +1171,20 @@ lStringRigidTermination = lTermination(*(-1),basicBlock);
 // #### Usage
 //
 // ```
-// _,_,_ : elecGuitarBridge
+// _,_,_ : elecGuitarBridge : _,_,_
 // ```
-// Typical use: `chain(... : stringSegment : elecGuitarBridge)`
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : elecGuitarBridge)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// elecGuitarBridge_test = 0.25, -0.15, 0.05 : pm.elecGuitarBridge;
+// no = library("noises.lib");
+// elecGuitarBridge_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.elecGuitarBridge;
 // ```
 //----------------------------------
 elecGuitarBridge = rTermination(basicBlock,-bridgeFilter(0.8,0.6));
@@ -1027,14 +1200,20 @@ elecGuitarBridge = rTermination(basicBlock,-bridgeFilter(0.8,0.6));
 // #### Usage
 //
 // ```
-// _,_,_ : elecGuitarNuts
+// _,_,_ : elecGuitarNuts : _,_,_
 // ```
-// Typical use: `chain(elecGuitarNuts : stringSegment : ...)`
+//
+// #### Example
+//
+// ```
+// chain(elecGuitarNuts : stringSegment(maxLength,length) : B)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// elecGuitarNuts_test = 0.25, -0.15, 0.05 : pm.elecGuitarNuts;
+// no = library("noises.lib");
+// elecGuitarNuts_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.elecGuitarNuts;
 // ```
 //----------------------------------
 elecGuitarNuts = lTermination(-bridgeFilter(0.8,0.6),basicBlock);
@@ -1050,14 +1229,20 @@ elecGuitarNuts = lTermination(-bridgeFilter(0.8,0.6),basicBlock);
 // #### Usage
 //
 // ```
-// _,_,_ : guitarBridge
+// _,_,_ : guitarBridge : _,_,_
 // ```
-// Typical use: `chain(... : stringSegment : guitarBridge)`
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : guitarBridge)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// guitarBridge_test = 0.25, -0.15, 0.05 : pm.guitarBridge;
+// no = library("noises.lib");
+// guitarBridge_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.guitarBridge;
 // ```
 //----------------------------------
 guitarBridge = rTermination(basicBlock,reflectance) : _,transmittance,_
@@ -1077,13 +1262,20 @@ with {
 // #### Usage
 //
 // ```
-// chain(guitarNuts : stringSegment : ...)
+// _,_,_ : guitarNuts : _,_,_
+// ```
+//
+// #### Example
+//
+// ```
+// chain(guitarNuts : stringSegment(maxLength,length) : B)
 // ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// guitarNuts_test = 0.25, -0.15, 0.05 : pm.guitarNuts;
+// no = library("noises.lib");
+// guitarNuts_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.guitarNuts;
 // ```
 //----------------------------------
 guitarNuts = lTermination(-bridgeFilter(0.4,0.5),basicBlock);
@@ -1097,7 +1289,7 @@ guitarNuts = lTermination(-bridgeFilter(0.4,0.5),basicBlock);
 // #### Usage
 //
 // ```
-// _ : idealString(length,pluckPosition,excitation) : _
+// _,_,_ : idealString(length,pluckPosition,excitation) : _,_,_
 // ```
 //
 // Where:
@@ -1105,6 +1297,12 @@ guitarNuts = lTermination(-bridgeFilter(0.4,0.5),basicBlock);
 // * `length`: the length of the string in meters
 // * `pluckPosition`: the plucking position (0.001-0.999)
 // * `excitation`: the excitation signal
+//
+// #### Example
+//
+// ```
+// endChain(idealString(length,pluckPosition,excitation)) : _
+// ```
 //
 // #### Test
 // ```
@@ -1115,8 +1313,9 @@ guitarNuts = lTermination(-bridgeFilter(0.4,0.5),basicBlock);
 idealString(length,pluckPosition,excitation) = wg
 with {
     maxStringLength = maxLength;
-    lengthTuning = 0.08; // tuned "by hand"
-    tunedLength = length-lengthTuning;
+    // delay of the loop in samples: 9 from the chain, 2 from its terminations
+    loopDelay = 11;
+    tunedLength = length-loopDelay*speedOfSound/ma.SR;
     nUp = tunedLength*pluckPosition; // upper string segment length
     nDown = tunedLength*(1-pluckPosition); // lower string segment length
     wg = chain(lStringRigidTermination : stringSegment(maxStringLength,nUp) :
@@ -1150,8 +1349,10 @@ with {
 ks(length,damping,excitation) = endChain(ksChain)
 with {
     maxStringLength = maxLength;
-    lengthTuning = 0.05; // tuned "by hand"
-    tunedLength = length-lengthTuning;
+    // delay of the loop in samples: 4 from the chain, 2 from the terminations,
+    // 0.5 from ksReflexionFilter
+    loopDelay = 6.5;
+    tunedLength = length-loopDelay*speedOfSound/ma.SR;
     refCoef = (1-damping)*0.2+0.8;
     refFilter = ksReflexionFilter*refCoef;
     ksChain = terminations(_,chain(in(excitation) :
@@ -1220,8 +1421,10 @@ with {
 elecGuitarModel(length,pluckPosition,mute,excitation) = endChain(egChain)
 with {
     maxStringLength = maxLength;
-    lengthTuning = 0.11; // tuned "by hand"
-    stringL = length-lengthTuning;
+    // delay of the loop in samples: 17 from the chain, its terminations and
+    // the bridge filters, s/(1-s) from each of the two si.smooth(0.05) of the string
+    loopDelay = 17+2*0.05/(1-0.05);
+    stringL = length-loopDelay*speedOfSound/ma.SR;
     muteBlock = *(mute),*(mute),_;
     egChain = chain(
         elecGuitarNuts :
@@ -1255,7 +1458,9 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// elecGuitar_test = pm.elecGuitar(0.9, 0.3, 0.8, 0.6, button("pm.elecGuitar/gate"));
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// elecGuitar_test = pm.elecGuitar(0.9, 0.3, 0.8, 0.6, ba.pulsen(1, int(ma.SR/4)));
 // ```
 //----------------------------------
 elecGuitar(stringLength,pluckPosition,mute,gain,trigger) =
@@ -1302,7 +1507,13 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : guitarBody)
+// _,_,_ : guitarBody : _,_,_
+// ```
+//
+// #### Example
+//
+// ```
+// chain(A : guitarBridge : guitarBody)
 // ```
 //
 // #### Test
@@ -1348,8 +1559,10 @@ with {
 guitarModel(length,pluckPosition,excitation) = endChain(egChain)
 with {
     maxStringLength = maxLength;
-    lengthTuning = 0.1; // tuned "by hand"
-    stringL = length-lengthTuning;
+    // delay of the loop in samples: 14 from the chain, its terminations and
+    // the bridge filters, s/(1-s) from each of the two si.smooth(0.05) of steelString
+    loopDelay = 14+2*0.05/(1-0.05);
+    stringL = length-loopDelay*speedOfSound/ma.SR;
     egChain = chain(guitarNuts : steelString(stringL,pluckPosition,excitation) :
     guitarBridge : guitarBody : out);
 };
@@ -1447,8 +1660,10 @@ with {
 nylonGuitarModel(length,pluckPosition,excitation) = endChain(egChain)
 with {
     maxStringLength = maxLength; // meters
-    lengthTuning = 0.11;
-    stringL = length-lengthTuning;
+    // delay of the loop in samples: 14 from the chain, its terminations and
+    // the bridge filters, s/(1-s) from each of the two si.smooth(0.4) of nylonString
+    loopDelay = 14+2*0.4/(1-0.4);
+    stringL = length-loopDelay*speedOfSound/ma.SR;
     egChain = chain(guitarNuts : nylonString(stringL,pluckPosition,excitation) :
     guitarBridge : guitarBody : out);
 };
@@ -1540,7 +1755,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// modeInterpRes_test = os.osc(110) : pm.modeInterpRes(20, 1.0, 1.5);
+// modeInterpRes_test = os.tosc(110) : pm.modeInterpRes(20, 1.0, 1.5);
 // ```
 //----------------------------------
 modeInterpRes(nModes,x,y) = _ <: par(i,min(40,nModes),modeFilter(modeFreq(i),modeT60(i),modeGain(i))) :> /(nModes)
@@ -1622,7 +1837,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : modularInterpBody(nModes,shape,scale) : ...)
+// _,_,_ : modularInterpBody(nModes,shape,scale) : _,_,_
 // ```
 //
 // Where:
@@ -1631,10 +1846,17 @@ with {
 // * `shape`: shape of the resonator (0: square, 1: square with rounded corners, 2: round)
 // * `scale`: scale of the resonator (0: small, 1: medium, 2: large)
 //
+// #### Example
+//
+// ```
+// chain(A : guitarBridge : modularInterpBody(nModes,shape,scale) : out)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// modularInterpBody_test = 0.25, -0.15, 0.05 : pm.modularInterpBody(20, 1.0, 1.5);
+// no = library("noises.lib");
+// modularInterpBody_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.modularInterpBody(20, 1.0, 1.5);
 // ```
 //----------------------------------
 modularInterpBody(nModes,shape,scale) = _,modeInterpRes(nModes,shape,scale),_;
@@ -1648,7 +1870,7 @@ modularInterpBody(nModes,shape,scale) = _,modeInterpRes(nModes,shape,scale),_;
 // #### Usage
 //
 // ```
-// modularInterpStringModel(length,pluckPosition,shape,scale,bodyExcitation,stringExcitation) : _
+// modularInterpStringModel(stringLength,pluckPosition,shape,scale,bodyExcitation,stringExcitation) : _
 // ```
 //
 // Where:
@@ -1669,8 +1891,10 @@ modularInterpBody(nModes,shape,scale) = _,modeInterpRes(nModes,shape,scale),_;
 modularInterpStringModel(stringLength,pluckPosition,shape,scale,bodyExcitation,stringExcitation) = endChain(egChain)*0.5
 with {
     maxStringLength = maxLength;
-    lengthTuning = 0.1; // tuned "by hand"
-    stringL = stringLength-lengthTuning;
+    // delay of the loop in samples: 14 from the chain, its terminations and
+    // the bridge filters, s/(1-s) from each of the two si.smooth(0.05) of steelString
+    loopDelay = 14+2*0.05/(1-0.05);
+    stringL = stringLength-loopDelay*speedOfSound/ma.SR;
     nBodyModes = 40;
     egChain = chain(guitarNuts : steelString(stringL,pluckPosition,stringExcitation) :
     guitarBridge : inRightWave(bodyExcitation) : modularInterpBody(nBodyModes,shape,scale) : out);
@@ -1772,7 +1996,8 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// bowTable_test = pm.bowTable(0.4, 0.1);
+// os = library("oscillators.lib");
+// bowTable_test = os.tosc(220) : pm.bowTable(0.4, 3);
 // ```
 //----------------------------------
 bowTable(offset,slope) = pow(abs(sample) + 0.75, -4) : min(1)
@@ -1814,17 +2039,25 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : stringSegment : bowInteraction(bowTable) : stringSegment : ...)
+// _,_,_ : bowInteraction(bowTable) : _,_,_
 // ```
 //
 // Where:
 //
-// * `bowTable`: the bow table
+// * `bowTable`: the bow table: a block with 2 inputs (the left- and right-going
+// waves) and 2 outputs (added back to them)
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : bowInteraction(bowTable) : stringSegment(maxLength,length) : B)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// bowInteraction_test = pm.bowInteraction((0.4, 0.05));
+// no = library("noises.lib");
+// bowInteraction_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.bowInteraction((*(0.5), *(-0.5)));
 // ```
 //----------------------------------
 bowInteraction(b) = (_,_ <: b,_,_ :> _,_),_;
@@ -1837,7 +2070,7 @@ bowInteraction(b) = (_,_ <: b,_,_ :> _,_),_;
 // #### Usage
 //
 // ```
-// chain(... : stringSegment : violinBow(bowPressure,bowVelocity) : stringSegment : ...)
+// _,_,_ : violinBow(bowPressure,bowVelocity) : _,_,_
 // ```
 //
 // Where:
@@ -1845,10 +2078,17 @@ bowInteraction(b) = (_,_ <: b,_,_ :> _,_),_;
 // * `bowVelocity`: velocity of the bow / excitation signal (0-1)
 // * `bowPressure`: bow pressure on the string (0-1)
 //
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : violinBow(bowPressure,bowVelocity) : stringSegment(maxLength,length) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violinBow_test = pm.violinBow(0.4, 0.05);
+// no = library("noises.lib");
+// violinBow_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.violinBow(0.4, 0.05);
 // ```
 //----------------------------------
 violinBow(bowPressure,bowVelocity) = bowInteraction(bowSystem)
@@ -1864,7 +2104,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(nuts : violinBowedString(stringLength,bowPressure,bowVelocity,bowPosition) : bridge)
+// _,_,_ : violinBowedString(stringLength,bowPressure,bowVelocity,bowPosition) : _,_,_
 // ```
 //
 // Where:
@@ -1874,10 +2114,17 @@ with {
 // * `bowPressure`: bow pressure on the string (0-1)
 // * `bowPosition`: the position of the bow on the string (0-1)
 //
+// #### Example
+//
+// ```
+// chain(violinNuts : violinBowedString(stringLength,bowPressure,bowVelocity,bowPosition) : violinBridge)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violinBowedString_test = 0.25, -0.15, 0.05 : pm.violinBowedString(0.82, 0.35, 0.2, 0.15);
+// no = library("noises.lib");
+// violinBowedString_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.violinBowedString(0.82, 0.35, 0.2, 0.15);
 // ```
 //----------------------------------
 violinBowedString(stringLength,bowPressure,bowVelocity,bowPosition) =
@@ -1900,14 +2147,20 @@ violinBowedString(stringLength,bowPressure,bowVelocity,bowPosition) =
 // #### Usage
 //
 // ```
-// _,_,_ : violinNuts
+// _,_,_ : violinNuts : _,_,_
 // ```
-// Typical use: `chain(violinNuts : stringSegment : ...)`
+//
+// #### Example
+//
+// ```
+// chain(violinNuts : stringSegment(maxLength,length) : B)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violinNuts_test = 0.25, -0.15, 0.05 : pm.violinNuts;
+// no = library("noises.lib");
+// violinNuts_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.violinNuts;
 // ```
 //----------------------------------
 violinNuts = lTermination(-bridgeFilter(0.6,0.1),basicBlock);
@@ -1920,13 +2173,20 @@ violinNuts = lTermination(-bridgeFilter(0.6,0.1),basicBlock);
 // #### Usage
 //
 // ```
-// chain(... : stringSegment : violinBridge
+// _,_,_ : violinBridge : _,_,_
+// ```
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : violinBridge)
 // ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violinBridge_test = 0.25, -0.15, 0.05 : pm.violinBridge;
+// no = library("noises.lib");
+// violinBridge_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.violinBridge;
 // ```
 //----------------------------------
 // TODO:
@@ -1945,13 +2205,20 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : stringSegment : violinBridge : violinBody)
+// _,_,_ : violinBody : _,_,_
+// ```
+//
+// #### Example
+//
+// ```
+// chain(A : stringSegment(maxLength,length) : violinBridge : violinBody)
 // ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violinBody_test = 0.25, -0.15, 0.05 : pm.violinBody;
+// no = library("noises.lib");
+// violinBody_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.violinBody;
 // ```
 //----------------------------------
 // TODO:
@@ -1991,8 +2258,10 @@ with {
 violinModel(stringLength,bowPressure,bowVelocity,bowPosition) =
     endChain(modelChain)
 with {
-    stringTuning = 0.08;
-    stringL = stringLength-stringTuning;
+    // delay of the loop in samples (measured): the chain, its terminations
+    // and the bridge filters
+    loopDelay = 12;
+    stringL = stringLength-loopDelay*speedOfSound/ma.SR;
     modelChain = chain(
         violinNuts :
         violinBowedString(stringL,bowPressure,bowVelocity,bowPosition) :
@@ -2004,24 +2273,26 @@ with {
 
 
 //-------`(pm.)violin_ui`----------
-// Ready-to-use violin physical model with built-in UI.
+// Ready-to-use violin physical model with built-in UI. The bow velocity
+// defaults to 0.6, the velocity `violin_ui_MIDI` bows with at its default
+// gain: the model sounds as soon as it runs, 0 silences it.
 //
 // #### Usage
 //
 // ```
-// violinModel_ui : _
+// violin_ui : _
 // ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// violin_ui_test = pm.violinModel(0.82, 0.4, 0.05, 0.15);
+// violin_ui_test = pm.violin_ui;
 // ```
 //----------------------------------
 violin_ui = violinModel(stringLength,bowPress,bowVel,bowPos)*outGain
 with {
     stringLength = hslider("v:violin/v:[0]string/[0]length",0.75,0,2,0.01) : si.smoo;
-    bowVel = hslider("v:violin/v:[1]bow/[0]velocity",0,0,1,0.01) : si.smoo;
+    bowVel = hslider("v:violin/v:[1]bow/[0]velocity",0.6,0,1,0.01) : si.smoo;
     bowPress = hslider("v:violin/v:[1]bow/[1]pressure",0.5,0,1,0.01) : si.smoo;
     bowPos = hslider("v:violin/v:[1]bow/[2]position",0.7,0,1,0.01) : si.smoo;
     outGain = hslider("v:violin/outGain",0.5,0,1,0.01);
@@ -2087,7 +2358,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(A : openTube(maxLength,length) : B)
+// _,_,_ : openTube(maxLength,length) : _,_,_
 // ```
 //
 // Where:
@@ -2095,10 +2366,17 @@ with {
 // * `maxLength`: the maximum length of the tube in meters (should be static)
 // * `length`: the length of the tube in meters
 //
+// #### Example
+//
+// ```
+// chain(A : openTube(maxLength,length) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// openTube_test = 0.25, -0.15, 0.05 : pm.openTube(pm.maxLength, 0.9);
+// no = library("noises.lib");
+// openTube_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.openTube(pm.maxLength, 0.9);
 // ```
 //----------------------------------
 openTube = stringSegment;
@@ -2124,7 +2402,7 @@ openTube = stringSegment;
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// reedTable_test = os.osc(220) : pm.reedTable(0.4, 0.2);
+// reedTable_test = os.tosc(220) : pm.reedTable(0.4, 0.2);
 // ```
 //----------------------------------
 reedTable(offset,slope) = reedTable : min(1) : max(-1)
@@ -2150,7 +2428,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// fluteJetTable_test = os.osc(220) : pm.fluteJetTable;
+// fluteJetTable_test = os.tosc(220) : pm.fluteJetTable;
 // ```
 //----------------------------------
 fluteJetTable = _ <: *(* : -(1)) : clipping
@@ -2162,7 +2440,11 @@ with {
 //-------`(pm.)brassLipsTable`----------
 // Simple brass lips/mouthpiece table. Since this implementation is very basic
 // and that the lips and tube of the instrument are coupled to each other, the
-// length of that tube must be provided here.
+// length of that tube must be provided here. The lip resonance is realized
+// with `fi.tf2_tpt`, which stays accurate in single precision at low
+// frequencies and finite when the tube length or the lip tension moves. It has
+// a constant Q, and the same gain and phase relative to its frequency at every
+// note and sample rate (those of a 440 Hz resonance at 44.1 kHz).
 //
 // #### Usage
 //
@@ -2180,16 +2462,36 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// brassLipsTable_test = os.osc(220) : pm.brassLipsTable(0.3, 0.2);
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// no = library("noises.lib");
+// brassLipsTable_test = os.tosc(220) : pm.brassLipsTable(0.3, 0.2);
+// brassLipsTable_slider_test = 0.02*os.tosc(220) : pm.brassLipsTable(hslider("tubeLength", 0.3, 0.01, 2.5, 0.01), hslider("lipsTension", 0.2, 0, 1, 0.01));
+// brassLipsTable_low_test = 0.375*no.noise : pm.brassLipsTable(2.5, 0);
+// brassLipsTable_modulated_test = 0.02*os.tosc(220) : pm.brassLipsTable(0.1*pow(25.0, tri), 0.2) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// brassLipsTable_jump_test = 0.02*os.tosc(220) : pm.brassLipsTable(0.1*pow(25.0, sq), 0.2) with { P = int(ma.SR/10); sq = ba.period(2*P) < P; };
+// brassLipsTable_audio_modulated_test = 0.1*no.noise : pm.brassLipsTable(340/fc, 0.5) with { fc = max(20, 1000*(1 + 0.9*os.tosc(500))); };
 // ```
 //----------------------------------
-brassLipsTable(tubeLength,lipsTension) = *(0.03) : lipFilter <: * : clipping
+brassLipsTable(tubeLength,lipsTension) = *(0.012*k) : lipFilter : mem <: * : clipping
 with {
+    // 0.012 (STK's Brass: 0.03): with 0.03, from 0.44 of pressure on, the lips' response
+    // to the constant pressure alone saturated their area, a stable state without
+    // oscillation in which the brass stayed once a lip tension or a pressure moved
     clipping = min(1) : max(-1);
     freq = (tubeLength : l2f)*pow(4,(2*lipsTension)-1);
-    filterR = 0.997;
-    a1 = -2*filterR*cos(ma.PI*2*freq/ma.SR);
-    lipFilter = fi.tf2(1,0,0,a1,pow(filterR,2)); // resonance with same freq as tube
+    // resonance with same freq as tube: 1/(1 - 2R*cos(th)*z^-1 + R^2*z^-2), with a constant
+    // Q: R = 0.997 at 440 Hz at 44.1 kHz, the bandwidth proportional to freq at every rate.
+    // Its gain, at the resonance as 1/((1 - R)*th) and at DC as 1/((1 - R)^2 + th^2), is
+    // held by k at its value at 440 Hz at 44.1 kHz: the lips have the same response, relative
+    // to their frequency, at every note and rate. Its phase at the resonance is -pi/2 + th,
+    // a lead of one sample that mem takes back
+    om = 0.003*(freq/440)*44100/ma.SR; // 1 - R
+    k = ((freq/440)*44100/ma.SR)^2;
+    th = 2*ma.PI*freq/ma.SR;
+    P = om*om + 4*(1 - om)*sin(0.5*th)^2;
+    S = om*om + 4*(1 - om)*cos(0.5*th)^2;
+    lipFilter = fi.tf2_tpt(P, S, om*(2 - om), 1, 1, 1);
 };
 
 
@@ -2212,7 +2514,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// clarinetReed_test = os.osc(440) : pm.clarinetReed(0.6);
+// clarinetReed_test = os.tosc(440) : pm.clarinetReed(0.6);
 // ```
 //----------------------------------
 clarinetReed(stiffness) = reedTable(0.7,tableSlope)
@@ -2229,7 +2531,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(clarinetMouthPiece(reedStiffness,pressure) : tube : etc.)
+// _,_,_ : clarinetMouthPiece(reedStiffness,pressure) : _,_,_
 // ```
 //
 // Where:
@@ -2239,10 +2541,17 @@ with {
 // (e.g., breath noise, etc.).
 // * `reedStiffness`: reed stiffness (0-1)
 //
+// #### Example
+//
+// ```
+// chain(clarinetMouthPiece(reedStiffness,pressure) : openTube(maxLength,length) : wBell(opening))
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// clarinetMouthPiece_test = 0.25, -0.15, 0.05 : pm.clarinetMouthPiece(0.6, 0.4);
+// no = library("noises.lib");
+// clarinetMouthPiece_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.clarinetMouthPiece(0.6, 0.4);
 // ```
 //----------------------------------
 clarinetMouthPiece(reedStiffness,pressure) = lTermination(reedInteraction,in(pressure))
@@ -2259,7 +2568,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(brassLips(tubeLength,lipsTension,pressure) : tube : etc.)
+// _,_,_ : brassLips(tubeLength,lipsTension,pressure) : _,_,_
 // ```
 //
 // Where:
@@ -2270,18 +2579,26 @@ with {
 // This can also be any kind of signal that will directly injected in the mouthpiece
 // (e.g., breath noise, etc.).
 //
+// #### Example
+//
+// ```
+// chain(brassLips(tubeLength,lipsTension,pressure) : openTube(maxLength,tubeLength) : wBell(opening))
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// brassLips_test = 0.25, -0.15, 0.05 : pm.brassLips(0.3, 0.2, 0.1);
+// no = library("noises.lib");
+// brassLips_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.brassLips(0.3, 0.2, 0.1);
 // ```
 //----------------------------------
 brassLips(tubeLength,lipsTension,pressure) = lTermination(mpInteraction,basicBlock)
 with {
     absorption = *(0.85); // absorption coefficient
     p = pressure*0.3; // scaling pressure
+    dcBlock = fi.dcblocker; // the same cutoff (35 Hz) at every rate
     mpInteraction = absorption <:
-    (p-_ : brassLipsTable(tubeLength,lipsTension) <: *(p),1-_),_ : _,* : + : fi.dcblocker;
+    (p-_ : brassLipsTable(tubeLength,lipsTension) <: *(p),1-_),_ : _,* : + : dcBlock;
 };
 
 
@@ -2293,7 +2610,7 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : tube : fluteEmbouchure(pressure) : tube : etc.)
+// _,_,_ : fluteEmbouchure(pressure) : _,_,_
 // ```
 //
 // Where:
@@ -2302,6 +2619,12 @@ with {
 // performer (0-1).
 // This can also be any kind of signal that will directly injected in the
 // mouthpiece (e.g., breath noise, etc.).
+//
+// #### Example
+//
+// ```
+// chain(fluteHead : openTube(maxLength,length1) : fluteEmbouchure(pressure) : openTube(maxLength,length2) : fluteFoot)
+// ```
 //
 // #### Test
 // ```
@@ -2320,20 +2643,33 @@ fluteEmbouchure(pressure) =
 // #### Usage
 //
 // ```
-// chain(... : wBell(opening))
+// _,_,_ : wBell(opening) : _,_,_
 // ```
 //
 // Where:
 //
-// * `opening`: the "opening" of bell (0-1)
+// * `opening`: the "opening" of bell (0-1): the pole of the one-pole lowpass the bell
+// reflects through, at 44.1 kHz; the lowpass has the same cutoff at every sample rate
+//
+// #### Example
+//
+// ```
+// chain(A : openTube(maxLength,length) : wBell(opening))
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// wBell_test = 0.25, -0.15, 0.05 : pm.wBell(0.4);
+// no = library("noises.lib");
+// ma = library("maths.lib");
+// ba = library("basics.lib");
+// wBell_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.wBell(0.4);
+// wBell_slider_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.wBell(hslider("opening", 0.4, 0, 1, 0.01));
+// wBell_modulated_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.wBell(0.1 + 0.8*tri) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// wBell_jump_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.wBell(0.1 + 0.8*sq) with { P = int(ma.SR/10); sq = ba.period(2*P) < P; };
 // ```
 //----------------------------------
-wBell(opening) = rTermination(basicBlock,si.smooth(opening));
+wBell(opening) = rTermination(basicBlock,si.smooth(pow(opening, 44100/ma.SR)));
 
 
 //-------`(pm.)fluteHead`----------
@@ -2342,14 +2678,20 @@ wBell(opening) = rTermination(basicBlock,si.smooth(opening));
 // #### Usage
 //
 // ```
-// _,_,_ : fluteHead
+// _,_,_ : fluteHead : _,_,_
 // ```
-// Typical use: `chain(fluteHead : tube : ...)`
+//
+// #### Example
+//
+// ```
+// chain(fluteHead : openTube(maxLength,length) : B)
+// ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// fluteHead_test = 0.25, -0.15, 0.05 : pm.fluteHead;
+// no = library("noises.lib");
+// fluteHead_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.fluteHead;
 // ```
 //----------------------------------
 fluteHead = lTermination(*(absorption),basicBlock)
@@ -2359,23 +2701,31 @@ with {
 
 
 //-------`(pm.)fluteFoot`----------
-// Simple flute foot implementing waves reflexion and dispersion.
+// Simple flute foot implementing waves reflexion and dispersion. Its lowpass
+// has the same cutoff at every sample rate.
 //
 // #### Usage
 //
 // ```
-// chain(... : tube : fluteFoot)
+// _,_,_ : fluteFoot : _,_,_
+// ```
+//
+// #### Example
+//
+// ```
+// chain(A : openTube(maxLength,length) : fluteFoot)
 // ```
 //
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// fluteFoot_test = 0.25, -0.15, 0.05 : pm.fluteFoot;
+// no = library("noises.lib");
+// fluteFoot_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.fluteFoot;
 // ```
 //----------------------------------
 fluteFoot = rTermination(basicBlock,*(absorption) : dispersion)
 with {
-    dispersion = si.smooth(0.7); // just a simple lowpass
+    dispersion = si.smooth(pow(0.7, 44100/ma.SR)); // a simple lowpass, pole 0.7 at 44.1 kHz
     absorption = 0.95;           // same as for head
 };
 
@@ -2407,9 +2757,18 @@ with {
 //----------------------------------
 clarinetModel(tubeLength,pressure,reedStiffness,bellOpening) = endChain(modelChain)
 with {
-    lengthTuning = 0.05; // empirical adjustment of the tuning of the tube
+    // the reed reflects with inversion, the bell without: a period is two round
+    // trips in the tube, hence tubeLength/2. Delay of a round trip in samples
+    // (measured): the chain and its terminations, and wBell's lowpass, which counts
+    // 0.964 times its delay at DC, pb/(1 - pb), at every note (a fit within 0.13
+    // sample for bellOpening from 0.1 to 0.7, from 44.1 to 192 kHz)
+    pb = pow(bellOpening, 44100/ma.SR); // the pole of wBell's lowpass
+    loopDelay = 5.99 + 0.964*pb/max(1 - pb, 0.01);
     maxTubeLength = maxLength;
-    tunedLength = tubeLength/2-lengthTuning; // not really sure why we had to shift octave here
+    // at least 1.5 samples each way, the shortest delay fdelay4 interpolates: below it, a
+    // tube starting from 0 (clarinetModel_ui's si.smoo) left in single precision at 176.4
+    // and 192 kHz a parasitic mode at 0.39*SR, or an onset that depended on the rounding
+    tunedLength = max(3*speedOfSound/ma.SR, tubeLength/2-loopDelay*speedOfSound/ma.SR);
     modelChain =
         chain(
             clarinetMouthPiece(reedStiffness,pressure) :
@@ -2438,7 +2797,7 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// clarinetModel_ui_test = pm.clarinetModel_ui(0.4);
+// clarinetModel_ui_test = pm.clarinetModel_ui(0.9);
 // ```
 //----------------------------------
 clarinetModel_ui(pressure) = clarinetModel(tubeLength,pressure,reedStiffness,bellOpening)*outGain
@@ -2533,7 +2892,8 @@ with {
 //
 // Where:
 //
-// * `tubeLength`: the length of the tube in meters
+// * `tubeLength`: the length of the tube in meters; with `lipsTension` and `mute`
+// at 0.5, the instrument sounds at `l2f(tubeLength)` (pass `f2l(freq)` to play `freq`)
 // * `lipsTension`: tension of the lips (0-1) (default: 0.5)
 // * `mute`: mute opening at the end of the instrument (0-1) (default: 0.5)
 // * `pressure`: the pressure of the air flow created by the virtual performer (0-1).
@@ -2548,10 +2908,24 @@ with {
 //----------------------------------
 brassModel(tubeLength,lipsTension,mute,pressure) = endChain(brassChain)
 with {
-    maxTubeLength = maxLength;
-    lengthTuning = 0; // Not that important for that one because of lips tension
-    tunedLength = tubeLength + lengthTuning;
-    brassChain = chain(brassLips(tunedLength,lipsTension,pressure) : openTube(maxTubeLength,tunedLength) : wBell(mute) : out);
+    // the tube holds up to 2*maxTubeLength: 8.4 m at 50 Hz
+    maxTubeLength = 5;
+    // The lips, tuned to l2f(tubeLength), pull the oscillation above the tube's resonance:
+    // the tube is made ratio times longer, ratio = 1.2081 - 1.2447*f^-0.9191 (a fit, the
+    // same at every rate: within 0.0008 of the ratio that plays f from 55 to 880 Hz, with
+    // lipsTension and mute 0.5 and pressure 0.5, the default gain of brass_ui_MIDI; the
+    // pitch moves with the pressure, 1 to 6 cents higher at 0.8). Delay of the loop in samples at the
+    // tube's frequency: 4 from the chain, 2 from its terminations, the phase delay of
+    // wBell's si.smooth(mute), and that of the lips' dcblocker (a lead)
+    f = l2f(tubeLength);
+    ratio = 1.2081 - 1.2447*pow(f, -0.9191);
+    w = 2*ma.PI*f/(ratio*ma.SR);
+    pdc = pow(0.995, 44100/ma.SR); // the pole of brassLips's dcblocker
+    pb = pow(mute, 44100/ma.SR); // the pole of wBell's lowpass
+    loopDelay = 6 + atan2(pb*sin(w), 1 - pb*cos(w))/w
+        - (atan2(sin(w), 1 - cos(w)) - atan2(pdc*sin(w), 1 - pdc*cos(w)))/w;
+    tunedLength = tubeLength*ratio-loopDelay*speedOfSound/ma.SR;
+    brassChain = chain(brassLips(tubeLength,lipsTension,pressure) : openTube(maxTubeLength,tunedLength) : wBell(mute) : out);
 };
 
 
@@ -2664,7 +3038,8 @@ with {
 //
 // Where:
 //
-// * `tubeLength`: the length of the tube in meters
+// * `tubeLength`: the length of the tube in meters; the flute sounds at
+// `l2f(tubeLength)` (pass `f2l(freq)` to play `freq`)
 // * `mouthPosition`: position of the mouth on the embouchure (0-1) (default: 0.5)
 // * `pressure`: the pressure of the air flow created by the virtual performer (0-1).
 // This can also be any kind of signal that will directly injected in the mouthpiece
@@ -2673,15 +3048,25 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// fluteModel_test = pm.fluteModel(0.9, 0.4, 0.6);
+// fluteModel_test = pm.fluteModel(0.9, 0.5, 0.9);
 // ```
 //----------------------------------
-// TODO: this model is out of tune and we're not really sure why
 fluteModel(tubeLength,mouthPosition,pressure) = endChain(fluteChain) : fi.dcblocker
 with {
-    maxTubeLength = maxLength;
-    tubeTuning = 0.27; // set "by hand"
-    tLength = tubeLength+tubeTuning; // global tube length
+    // a segment holds up to 2*maxTubeLength: at 50 Hz the tube is 9.8 m, 7.2 m of it on the foot side
+    maxTubeLength = 4;
+    // The jet couples two loops, embouchure-head-embouchure and embouchure-foot-embouchure,
+    // and the flute plays a period of about 0.8*(foot round trip + head round trip/2), not
+    // the tube's round trip. The global tube length n, in samples, is set from the period
+    // wanted, P = SR/freq, by P = 0.7952*(1 - e/2)*n + 6.418 - 1.659*SR/44100 + 1.381*d,
+    // e the embouchure position and d the phase delay of the foot's lowpass at freq: a fit,
+    // within 0.56 cent from 110 to 880 Hz at 44.1 to 192 kHz with mouthPosition 0.5 and
+    // pressure 0.9 (the pitch moves with the pressure, about 2 cents lower at 0.8)
+    w = 2*ma.PI*l2f(tubeLength)/ma.SR;
+    footPole = pow(0.7, 44100/ma.SR); // the lowpass of fluteFoot
+    d = atan2(footPole*sin(w), 1 - footPole*cos(w))/w;
+    n = (2*ma.PI/w - 6.418 + 1.659*ma.SR/44100 - 1.381*d)/(0.7952*(1 - embouchurePos/2));
+    tLength = n*speedOfSound/ma.SR; // global tube length
     embouchurePos = 0.27 + (mouthPosition-0.5)*0.4; // position of the embouchure on the tube
     tted = tLength*embouchurePos; // head to embouchure distance
     eted = tLength*(1-embouchurePos); // embouchure to foot distance
@@ -2708,7 +3093,8 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// fluteModel_ui_test = pm.fluteModel_ui(0.4);
+// no = library("noises.lib");
+// fluteModel_ui_test = pm.fluteModel_ui(0.9 + 0.01*no.noise);
 // ```
 //----------------------------------
 fluteModel_ui(pressure) =
@@ -2796,13 +3182,19 @@ with {
 // #### Usage
 //
 // ```
-// gate = button('gate');
-// impulseExcitation(gate) : chain;
+// impulseExcitation(gate) : _
 // ```
 //
 // Where:
 //
 // * `gate`: a gate button
+//
+// #### Example
+//
+// ```
+// gate = button("gate");
+// excitation = impulseExcitation(gate);
+// ```
 //
 // #### Test
 // ```
@@ -2819,8 +3211,7 @@ impulseExcitation(trigger) = trigger : ba.impulsify;
 // #### Usage
 //
 // ```
-// gate = button('gate');
-// strikeModel(LPcutoff,HPcutoff,sharpness,gain,gate) : chain;
+// strikeModel(HPcutoff,LPcutoff,sharpness,gain,gate) : _
 // ```
 //
 // Where:
@@ -2830,6 +3221,13 @@ impulseExcitation(trigger) = trigger : ba.impulsify;
 // * `sharpness`: sharpness of the attack and release (0-1)
 // * `gain`: gain of the excitation
 // * `gate`: a gate button/trigger signal (0/1)
+//
+// #### Example
+//
+// ```
+// gate = button("gate");
+// excitation = strikeModel(HPcutoff,LPcutoff,sharpness,gain,gate);
+// ```
 //
 // #### Test
 // ```
@@ -2852,8 +3250,7 @@ with {
 // #### Usage
 //
 // ```
-// gate = button('gate');
-// strike(exPos,sharpness,gain,gate) : chain;
+// strike(exPos,sharpness,gain,gate) : _
 // ```
 //
 // Where:
@@ -2863,6 +3260,13 @@ with {
 // * `sharpness`: sharpness of the attack and release (0-1)
 // * `gain`: gain of the excitation
 // * `gate`: a gate button/trigger signal (0/1)
+//
+// #### Example
+//
+// ```
+// gate = button("gate");
+// excitation = strike(exPos,sharpness,gain,gate);
+// ```
 //
 // #### Test
 // ```
@@ -2883,18 +3287,24 @@ with {
 // #### Usage
 //
 // ```
-// trigger = button('gate');
-// pluckString(stringLength,cutoff,maxFreq,sharpness,gain,trigger)
+// pluckString(stringLength,cutoff,maxFreq,sharpness,gain,trigger) : _
 // ```
 //
 // Where:
 //
-// * `stringLength`: length of the string to pluck
+// * `stringLength`: length of the string to pluck in meters (its frequency `l2f(stringLength)` sets the excitation's lowpass cutoff and attack time)
 // * `cutoff`: cutoff ratio (1 for default)
 // * `maxFreq`: max frequency ratio (1 for default)
 // * `sharpness`: sharpness of the attack and release (1 for default)
 // * `gain`: gain of the excitation (0-1)
 // * `trigger`: trigger signal (1 for on, 0 for off)
+//
+// #### Example
+//
+// ```
+// trigger = button("gate");
+// excitation = pluckString(stringLength,cutoff,maxFreq,sharpness,gain,trigger);
+// ```
 //
 // #### Test
 // ```
@@ -2944,12 +3354,20 @@ with {
 
 
 //-------`(pm.)blower_ui`--------------
-// Same as [`blower`](#blower) but with a built-in UI.
+// Same as [`blower`](#blower) but with a built-in UI. The pressure defaults to
+// 0.9, where `clarinet_ui`, `brass_ui` and `flute_ui` all sound: they play as
+// soon as they run, 0 silences them.
 //
 // #### Usage
 //
 // ```
-// blower : somethingToBeBlown
+// blower_ui : _
+// ```
+//
+// #### Example
+//
+// ```
+// blower_ui : clarinetModel_ui
 // ```
 //
 // #### Test
@@ -2960,7 +3378,7 @@ with {
 //--------------------------------------
 blower_ui = blower(pressure,breathGain,breathCutoff,vibratoFreq,vibratoGain)
 with {
-    pressure = hslider("v:blower/[0]pressure",0,0,1,0.01) : si.smoo;
+    pressure = hslider("v:blower/[0]pressure",0.9,0,1,0.01) : si.smoo;
     breathGain = hslider("v:blower/[1]breathGain",0.1,0,1,0.01)*0.05;
     breathCutoff = hslider("v:blower/[2]breathCutoff",2000,20,20000,0.1);
     vibratoFreq = hslider("v:blower/[3]vibratoFreq",5,0.1,10,0.1);
@@ -3139,9 +3557,23 @@ with {
 marimbaResTube(tubeLength,excitation) = endChain(tubeChain)
 with {
     maxTubeLength = maxLength;
-    lengthTuning = 0.04;
-    tunedLength = tubeLength-lengthTuning;
-    endTubeReflexion = si.smooth(0.95)*0.99;
+    // reflection lowpass: pole 0.95 at 44.1 kHz, the same time constant at every rate
+    pole = pow(0.95, 44100/ma.SR);
+    g = 0.99;
+    endTubeReflexion = si.smooth(pole)*g;
+    // delay of the loop in samples at the tube's frequency f: 2 from the terminations,
+    // the phase delay of the two reflection lowpasses, and the shift that brings the
+    // peak of the damped resonance onto f. The loop gain r falls with the frequency
+    // (slope dr), which pulls the peak of 1/|1 - r*exp(j*phi)| below the frequency where
+    // phi = 0, by (-dr)*(1 - r)/(r*N) radians to first order (N: the period in samples).
+    w = 2*ma.PI*l2f(tubeLength)/ma.SR;
+    lpDelay = atan2(pole*sin(w), 1 - pole*cos(w))/w;
+    D = 1 - 2*pole*cos(w) + pole*pole;
+    r = g*g*(1 - pole)^2/D;
+    dr = 0 - g*g*(1 - pole)^2*2*pole*sin(w)/(D*D);
+    N = 2*ma.PI/w;
+    loopDelay = 2 + 2*lpDelay + (0 - dr)*(1 - r)/(r*N)/w;
+    tunedLength = tubeLength-loopDelay*speedOfSound/ma.SR;
     tubeChain =
         chain(
             in(excitation) :
@@ -3213,8 +3645,10 @@ with {
 //
 // #### Test
 // ```
+// ba = library("basics.lib");
+// ma = library("maths.lib");
 // pm = library("physmodels.lib");
-// marimba_test = pm.marimba(220, 0.4, 1, 0.5, 0.8, button("pm.marimba/gate"));
+// marimba_test = pm.marimba(220, 0.4, 7000, 0.5, 0.8, ba.pulsen(1, int(ma.SR/4)));
 // ```
 //----------------------------------
 marimba(freq,strikePosition,strikeCutoff,strikeSharpness,gain,trigger) =
@@ -3888,7 +4322,7 @@ with {
 // * `strikeCutoff`: cutoff frequency of the strike generator (recommended: ~7000 Hz)
 // * `strikeSharpness`: sharpness of the strike (recommended: ~0.25)
 // * `gain`: gain of the strike (0-1)
-// * `trigger` signal (0: off, 1: on)
+// * `trigger`: trigger signal (0: off, 1: on)
 //
 // #### Test
 // ```
@@ -3938,18 +4372,21 @@ with {
 // The formant data used here come from the CSOUND manual
 // <http://www.csounds.com/manual/html/>.
 //
+// `formantValues.f(i)`, `formantValues.g(i)` and `formantValues.bw(i)` are
+// lists of 25 values (frequency in Hz, linear gain, bandwidth in Hz of
+// formant `i`), indexed by `voiceType*5 + vowel` (5 vowels per voice type).
+//
 // #### Usage
 //
 // ```
-// ba.take(j+1,formantValues.f(i)) : _
-// ba.take(j+1,formantValues.g(i)) : _
-// ba.take(j+1,formantValues.bw(i)) : _
+// ba.take(voiceType*5 + vowel + 1, formantValues.f(i)) : _
+// ba.take(voiceType*5 + vowel + 1, formantValues.g(i)) : _
+// ba.take(voiceType*5 + vowel + 1, formantValues.bw(i)) : _
 // ```
 //
 // Where:
 //
-// * `i`: formant number
-// * `j`: (voiceType*nFormants)+vowel
+// * `i`: formant number (0-4)
 // * `voiceType`: the voice type (0: alto, 1: bass, 2: countertenor, 3:
 // soprano, 4: tenor)
 // * `vowel`: the vowel (0: a, 1: e, 2: i, 3: o, 4: u)
@@ -3957,7 +4394,9 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
+// ba = library("basics.lib");
 // formantValues_test = pm.formantValues.f(0);
+// formantValues_tenor_test = ba.take(23, pm.formantValues.g(0)), ba.take(23, pm.formantValues.f(0));
 // ```
 //--------------------------------------
 formantValues = environment {
@@ -3971,7 +4410,7 @@ formantValues = environment {
         3900,3600,3900,3800,3800,2900,3200,3250,2800,2900); // formant 3 freqs
     f(4) = (4950,4950,4950,4950,4950,2750,3100,3340,2900,2950,3350,3300,3590,3300,3400,
         4950,4950,4950,4950,4950,3250,3580,3540,3000,3300); // formant 4 freqs
-    g(0) = (1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1); // formant 0 gains
+    g(0) = (1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1); // formant 0 gains
     g(1) = (0.630957,0.063096,0.100000,0.354813,0.251189,0.446684,0.251189,0.031623,
         0.281838,0.100000,0.501187,0.199526,0.063096,0.316228,0.100000,
         0.501187,0.100000,0.251189,0.281838,0.158489,0.501187,0.199526,0.177828,
@@ -4011,9 +4450,18 @@ formantValues = environment {
 // #### Usage
 //
 // ```
+// bwMultMins : si.bus(10)
+// bwMultMaxes : si.bus(10)
+// ```
+//
+// #### Example
+//
+// ```
 // ba.take(gender*5 + vowel + 1, bwMultMins) : _
 // ba.take(gender*5 + vowel + 1, bwMultMaxes) : _
 // ```
+//
+// with `gender` 0 (male) or 1 (female) and `vowel` from 0 (a) to 4 (u).
 //
 // #### Test
 // ```
@@ -4037,9 +4485,18 @@ bwMultMaxes = (10.0, 2.5, 2.5, 10.0, 4.0, 15.0, 12.0, 12.0, 12.0, 12.0);
 // #### Usage
 //
 // ```
+// minGenderFreq : _,_
+// maxGenderFreq : _,_
+// ```
+//
+// #### Example
+//
+// ```
 // ba.take(gender + 1, minGenderFreq) : _
 // ba.take(gender + 1, maxGenderFreq) : _
 // ```
+//
+// with `gender` 0 (male) or 1 (female).
 //
 // #### Test
 // ```
@@ -4206,11 +4663,19 @@ vocalEffort(freq,gender) = _ <: ba.if(gender == 0,*(3+1.1*(400-freq)/300),*(0.8+
 // * `g`: linear scale factor (g=1 gives 0dB amplitude response at fc)
 // * input is an impulse signal to excite filter
 //
+// The envelope filter has two real poles, `exp(-sw*pi/SR)` (rise) and
+// `exp(-bw*pi/SR)` (decay), both close to 1. It is computed as two one-pole
+// sections in cascade: a direct-form biquad with the same poles drifts in single
+// precision, with float/double level gaps up to 1.3e-2 at 192 kHz for a 800 Hz
+// formant of 80 Hz bandwidth, against 2.3e-6 for the cascade. Its gain at DC,
+// `(1-u1)(1-u2)`, is computed as that product rather than as `1+a1+a2`.
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// os = library("oscillators.lib");
-// fof_test = pm.fof(0.3, 440, 880, 0.5) + os.osc(110) * 0.001;
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// fof_test = ba.pulse(int(ma.SR/110)) : pm.fof(800, 80, 200, 0.5);
 // ```
 // 
 // #### References
@@ -4225,12 +4690,11 @@ with {
     pi = ma.PI;             // pi
     u1 = exp(-sw*pi*T);     // exponential controlling rise
     u2 = exp(-bw*pi*T);     // exponential controlling decay
-    a1 = -1*(u1+u2);        // a1 filter coefficient
-    a2 = u1*u2;             // a2 filter coefficient
-    G0 = 1/(1+a1+a2);       // magnitude at DC
-    b0 = g/G0;              // filter gain
+    b0 = g*(1-u1)*(1-u2);   // filter gain: g/G0, G0 = 1/(1+a1+a2) the magnitude at DC
     s  = os.hs_oscsin(fc);     // hardsyncing wavetable oscillator
-    f  = fi.tf2(b0,0,0,a1,a2); // biquad filter
+    // the biquad 1/(1 + a1 z^-1 + a2 z^-2), a1 = -(u1+u2), a2 = u1*u2, as its two
+    // real poles in cascade: accurate in float with poles close to 1
+    f  = *(b0) : fi.pole(u1) : fi.pole(u2);
 };
 
 
@@ -4254,8 +4718,9 @@ with {
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// os = library("oscillators.lib");
-// fofSH_test = pm.fofSH(0.3, 440, 880, 0.5) + os.osc(110) * 0.001;
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// fofSH_test = ba.pulse(int(ma.SR/110)) : pm.fofSH(800, 80, 200, 0.5);
 // ```
 // 
 // #### References
@@ -4288,8 +4753,9 @@ fofSH(fc,bw,a,g) = _ <: (((_,bw):ba.sAndH),((_,a):ba.sAndH),_) : (fc,_,_,g,_') :
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// os = library("oscillators.lib");
-// fofCycle_test = pm.fofCycle(0.3, 440, 880, 0.5, 3) + os.osc(110) * 0.001;
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// fofCycle_test = ba.pulse(int(ma.SR/110)) : pm.fofCycle(800, 80, 200, 0.5, 3);
 // ```
 // 
 // #### References
@@ -4323,8 +4789,9 @@ fofCycle(fc,bw,a,g,n) = _ : ba.cycle(n) : par(i,n,fofSH(fc,bw,a,g)) :> _;
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// os = library("oscillators.lib");
-// fofSmooth_test = pm.fofSmooth(0.3, 440, 880, 0.5, 0.2) + os.osc(110) * 0.001;
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// fofSmooth_test = ba.pulse(int(ma.SR/110)) : pm.fofSmooth(800, 80, 200, 0.5, 0.2);
 // ```
 //---------------------------------------------------------
 declare fofSmooth author "Mike Olsen";
@@ -4334,6 +4801,21 @@ with {
     sw2 = sw : si.smooth(ba.tau2pole(tau));
     bw2 = bw : si.smooth(ba.tau2pole(tau));
 };
+
+
+// Interpolates `vowel` (0-4) in a 25-value formant list (5 voice types x 5
+// vowels). A constant voiceType (0-4) keeps the five values of its voice: a
+// 3-point interpolation instead of the 24-point one over the whole list, much
+// faster to compile. Otherwise each voice is interpolated and the voice type
+// selected, its integer part, clamped to 0-4. `vowel` is clamped to 0-4 and
+// never reaches the next voice type.
+_formantInterp(list,0,vowel) = ba.listInterp(ba.subseq(list,0,5),vowel);
+_formantInterp(list,1,vowel) = ba.listInterp(ba.subseq(list,5,5),vowel);
+_formantInterp(list,2,vowel) = ba.listInterp(ba.subseq(list,10,5),vowel);
+_formantInterp(list,3,vowel) = ba.listInterp(ba.subseq(list,15,5),vowel);
+_formantInterp(list,4,vowel) = ba.listInterp(ba.subseq(list,20,5),vowel);
+_formantInterp(list,voiceType,vowel) =
+    par(v,5,_formantInterp(list,v,vowel)) : ba.selectn(5,voiceType);
 
 
 //-------`(pm.)formantFilterFofCycle`--------------
@@ -4366,7 +4848,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterFofCycle_test = (os.osc(110) : pm.formantFilterFofCycle(1, 1, 5, 1, 200)) + os.osc(55) * 0.001;
+// formantFilterFofCycle_test = (os.tosc(110) : pm.formantFilterFofCycle(1, 1, 5, 1, 200)) + os.tosc(55) * 0.001;
 // ```
 //--------------------------------------
 declare formantFilterFofCycle author "Mike Olsen";
@@ -4375,12 +4857,11 @@ formantFilterFofCycle(voiceType,vowel,nFormants,i,freq) =
     fofCycle(formantFreq(i),formantBw(i),formantSw(i),formantGain(i),n)
 with {
     n = 3; // number of fof filters to cycle between
-    index = (voiceType*nFormants)+vowel; // index of formant values
     // formant center frequency using autobend correction
-    formantFreq(i) = ba.listInterp(formantValues.f(i),index) : autobendFreq(i,freq,voiceType);
+    formantFreq(i) = _formantInterp(formantValues.f(i),voiceType,vowel) : autobendFreq(i,freq,voiceType);
     // formant amplitude using vocal effort correction
-    formantGain(i) = ba.listInterp(formantValues.g(i),index) : vocalEffort(freq,gender);
-    formantBw(i) = ba.listInterp(formantValues.bw(i),index); // formant bandwidth
+    formantGain(i) = _formantInterp(formantValues.g(i),voiceType,vowel) : vocalEffort(freq,gender);
+    formantBw(i) = _formantInterp(formantValues.bw(i),voiceType,vowel); // formant bandwidth
     // formant skirtwidth
     formantSw(i) = skirtWidthMultiplier(vowel,freq,gender)*formantBw(i);
     gender = voiceGender(voiceType); // gender of voice
@@ -4415,7 +4896,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterFofSmooth_test = os.osc(110) : pm.formantFilterFofSmooth(0, 0, 5, 0, 200);
+// formantFilterFofSmooth_test = os.tosc(110) : pm.formantFilterFofSmooth(0, 0, 5, 0, 200);
 // ```
 //--------------------------------------
 declare formantFilterFofSmooth author "Mike Olsen";
@@ -4424,12 +4905,11 @@ formantFilterFofSmooth(voiceType,vowel,nFormants,i,freq) =
     fofSmooth(formantFreq(i),formantBw(i),formantSw(i),formantGain(i),tau)
 with {
     tau = 0.001;
-    index = (voiceType*nFormants)+vowel; // index of formant values
     // formant center frequency using autobend correction
-    formantFreq(i) = ba.listInterp(formantValues.f(i),index) : autobendFreq(i,freq,voiceType);
+    formantFreq(i) = _formantInterp(formantValues.f(i),voiceType,vowel) : autobendFreq(i,freq,voiceType);
     // formant amplitude using vocal effort correction
-    formantGain(i) = ba.listInterp(formantValues.g(i),index) : vocalEffort(freq,gender);
-    formantBw(i) = ba.listInterp(formantValues.bw(i),index); // formant bandwidth
+    formantGain(i) = _formantInterp(formantValues.g(i),voiceType,vowel) : vocalEffort(freq,gender);
+    formantBw(i) = _formantInterp(formantValues.bw(i),voiceType,vowel); // formant bandwidth
     // formant skirtwidth
     formantSw(i) = skirtWidthMultiplier(vowel,freq,gender)*formantBw(i);
     gender = voiceGender(voiceType); // gender of voice
@@ -4460,19 +4940,18 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterBP_test = os.osc(110) : pm.formantFilterBP(0, 0, 5, 0, 200);
+// formantFilterBP_test = os.tosc(110) : pm.formantFilterBP(0, 0, 5, 0, 200);
 // ```
 //--------------------------------------
 formantFilterBP(voiceType,vowel,nFormants,i,freq) =
     fi.resonbp(formantFreq(i),formantFreq(i)/formantBw(i),
            formantGain(i))
 with {
-    index = (voiceType*nFormants)+vowel; // index of formant values
     // formant center frequency using autobend correction
-    formantFreq(i) = ba.listInterp(formantValues.f(i),index) : autobendFreq(i,freq,voiceType);
+    formantFreq(i) = _formantInterp(formantValues.f(i),voiceType,vowel) : autobendFreq(i,freq,voiceType);
     // formant amplitude using vocal effort correction
-    formantGain(i) = ba.listInterp(formantValues.g(i),index) : vocalEffort(freq,gender);
-    formantBw(i) = ba.listInterp(formantValues.bw(i),index); // formant bandwidth
+    formantGain(i) = _formantInterp(formantValues.g(i),voiceType,vowel) : vocalEffort(freq,gender);
+    formantBw(i) = _formantInterp(formantValues.bw(i),voiceType,vowel); // formant bandwidth
     gender = voiceGender(voiceType); // gender of voice
 };
 
@@ -4503,7 +4982,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterbank_test = os.osc(110) : pm.formantFilterbank(0, 0, pm.formantFilterBP, 200);
+// formantFilterbank_test = os.tosc(110) : pm.formantFilterbank(0, 0, pm.formantFilterBP, 200);
 // ```
 //--------------------------------------
 declare formantFilterbank author "Mike Olsen";
@@ -4538,7 +5017,7 @@ with {
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterbankFofCycle_test = (os.osc(110) : pm.formantFilterbankFofCycle(1, 1, 200)) + os.osc(55) * 0.001;
+// formantFilterbankFofCycle_test = (os.tosc(110) : pm.formantFilterbankFofCycle(1, 1, 200)) + os.tosc(55) * 0.001;
 // ```
 //-------------------------------------
 declare formantFilterbankFofCycle author "Mike Olsen";
@@ -4571,7 +5050,7 @@ formantFilterbank(voiceType,vowel,formantFilterFofCycle,freq);
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterbankFofSmooth_test = os.osc(110) : pm.formantFilterbankFofSmooth(0, 0, 200);
+// formantFilterbankFofSmooth_test = os.tosc(110) : pm.formantFilterbankFofSmooth(0, 0, 200);
 // ```
 //-------------------------------------
 declare formantFilterbankFofSmooth author "Mike Olsen";
@@ -4602,7 +5081,7 @@ formantFilterbank(voiceType,vowel,formantFilterFofSmooth,freq);
 // ```
 // pm = library("physmodels.lib");
 // os = library("oscillators.lib");
-// formantFilterbankBP_test = os.osc(110) : pm.formantFilterbankBP(0, 0, 200);
+// formantFilterbankBP_test = os.tosc(110) : pm.formantFilterbankBP(0, 0, 200);
 // ```
 //--------------------------------------
 formantFilterbankBP(voiceType,vowel,freq) =
@@ -4713,7 +5192,10 @@ formantFilterbankFofCycle,1);
 // #### Test
 // ```
 // pm = library("physmodels.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
 // SFFormantModelFofSmooth_test = pm.SFFormantModelFofSmooth(0, 0, 220, 0.7);
+// SFFormantModelFofSmooth_modulated_test = pm.SFFormantModelFofSmooth(4, 4*tri, 220, 0.7) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //---------------------------------------
 declare SFFormantModelFofSmooth author "Mike Olsen";
@@ -4750,7 +5232,12 @@ formantFilterbankFofSmooth,1);
 // #### Test
 // ```
 // pm = library("physmodels.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
 // SFFormantModelBP_test = pm.SFFormantModelBP(0, 0, 0.2, 220, 0.7);
+// SFFormantModelBP_modulated_test = pm.SFFormantModelBP(3, 4*tri, 0.2, 220, 0.7) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// SFFormantModelBP_voiceType_modulated_test = pm.SFFormantModelBP(int(5*ba.period(5*P)/(5*P)), 4*tri, 0.2, 220, 0.7) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
+// SFFormantModelBP_vowel_clamp_test = pm.SFFormantModelBP(0, 5, 0.2, 220, 0.7);
 // ```
 //---------------------------------------
 SFFormantModelBP(voiceType,vowel,exType,freq,gain) =
@@ -4994,17 +5481,24 @@ with {
 // #### Usage
 //
 // ```
-// chain(... : allpassNL(nonlinearity) : ...)
+// _,_,_ : allpassNL(nonlinearity) : _,_,_
 // ```
 //
 // Where:
 //
 // * `nonlinearity`: amount of nonlinearity to be added (0-1)
 //
+// #### Example
+//
+// ```
+// chain(A : allpassNL(nonlinearity) : B)
+// ```
+//
 // #### Test
 // ```
 // pm = library("physmodels.lib");
-// allpassNL_test = 0.25, -0.15, 0.05 : pm.allpassNL(0.4);
+// no = library("noises.lib");
+// allpassNL_test = no.multinoise(3) : *(0.25), *(-0.15), *(0.05) : pm.allpassNL(0.4);
 // ```
 //--------------------------------------
 allpassNL(nonlinearity) = par(i,2,nlf),_
@@ -5064,30 +5558,39 @@ with {
 
 //-----------------------------`(pm.)rk_solve`, `(pm.)rk_solve_1`, `(pm.)rk_solve_2`, `(pm.)rk_solve_3`, `(pm.)rk_solve_4`----------------------------
 // Solves the system of ordinary differential equations of any order using
-// the explicit Runge-Kutta methods.
+// the explicit Runge-Kutta methods. The solver has no input and one output
+// per equation: the solution at the current tick. In the Usage below, `eq`
+// is the one-equation system dx/dt = -x.
 //
-// #### Usage
-//
-// ```
-// rk_solve(ts,ks, ni,h, eq,iv) : si.bus(outputs(eq))
-// ```
-//
-// Where:
-//
-// * `ts,ks` : the Butcher tableau (see below)
-// * `ni` : number of iterations at each tick, compile time constant
-//          ni > 1 can improve accuracy but will degrade performance
-// * `h`  : time step, run time constant, e.g. 1/ma.SR
-// * `eq` : list of derivative functions
-// * `iv` : list of initial values
-//
-// `rk_solve()` with the "standard" 1-4 tableaux and ni = 1:
+// `rk_solve_1` to `rk_solve_4` are `rk_solve()` with the "standard" 1-4
+// tableaux and ni = 1:
 // ```
 // rk_solve_1 = rk_solve((0), (1), 1);
 // rk_solve_2 = rk_solve((0,1/2), (1/2, 0,1), 1);
 // rk_solve_3 = rk_solve((0,1/2,1), (1/2,-1,2, 1/6,2/3,1/6), 1);
 // rk_solve_4 = rk_solve((0,1/2,1/2,1), (1/2,0,1/2,0,0,1, 1/6,1/3,1/3,1/6), 1);
 // ```
+//
+// #### Usage
+//
+// ```
+// eq = \(t,x).(-x);
+// rk_solve(ts,ks, ni,h, eq,iv) : si.bus(outputs(eq))
+// rk_solve_1(h, eq,iv) : si.bus(outputs(eq))
+// rk_solve_2(h, eq,iv) : si.bus(outputs(eq))
+// rk_solve_3(h, eq,iv) : si.bus(outputs(eq))
+// rk_solve_4(h, eq,iv) : si.bus(outputs(eq))
+// ```
+//
+// Where:
+//
+// * `ts`, `ks`: the Butcher tableau (see below)
+// * `ni`: number of iterations at each tick, compile time constant
+//          ni > 1 can improve accuracy but will degrade performance
+// * `h`: time step, run time constant, e.g. 1/ma.SR
+// * `eq`: the derivative function `eq(t,x1,...,xN)`, with N outputs
+//   (dx1/dt, ..., dxN/dt)
+// * `iv`: list of the N initial values
 //
 // #### Test
 // ```
@@ -5167,11 +5670,8 @@ with {
 
     // solution for the current tick, calculated at the previous
     // tick or `iv` if T == 0 (first tick).
-    curr = par(i,N, ck_iv(ba.pick(iv,i))) with {
-        ck_iv = case {
-            (0) => _; (0.0) => _; // optimization
-            (x) => select2(ba.time, x);
-        };
+    curr = si.bus(N), iv : ro.interleave(N,2) : par(i,N, ck_iv) with {
+        ck_iv(cur, init) = select2(ba.time, init, cur);
     };
 
     // Why not simply `doit = tick ~ curr` ? This would output the

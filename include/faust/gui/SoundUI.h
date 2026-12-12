@@ -102,7 +102,7 @@ class SoundUI : public SoundUIInterface
                 : std::shared_ptr<SoundfileReader>(std::shared_ptr<SoundfileReader>{}, &gReader);
             fSoundReader->setSampleRate(sample_rate);
             fIsDouble = is_double;
-            if (!defaultsound) defaultsound = gReader.createSoundfile(gPathNameList, MAX_CHAN, is_double);
+            if (!defaultsound) defaultsound = gReader.createSoundfile(gPathNameList, is_double);
         }
     
         /**
@@ -124,7 +124,7 @@ class SoundUI : public SoundUIInterface
                 : std::shared_ptr<SoundfileReader>(std::shared_ptr<SoundfileReader>{}, &gReader);
             fSoundReader->setSampleRate(sample_rate);
             fIsDouble = is_double;
-            if (!defaultsound) defaultsound = gReader.createSoundfile(gPathNameList, MAX_CHAN, is_double);
+            if (!defaultsound) defaultsound = gReader.createSoundfile(gPathNameList, is_double);
         }
     
         virtual ~SoundUI()
@@ -146,7 +146,7 @@ class SoundUI : public SoundUIInterface
                 // Check all files and get their complete path
                 std::vector<std::string> path_name_list = fSoundReader->checkFiles(fSoundfileDir, file_name_list);
                 // Read them and create the Soundfile
-                Soundfile* sound_file = fSoundReader->createSoundfile(path_name_list, MAX_CHAN, fIsDouble);
+                Soundfile* sound_file = fSoundReader->createSoundfile(path_name_list, fIsDouble);
                 if (sound_file) {
                     fSoundfileMap[saved_url_real] = std::shared_ptr<Soundfile>(sound_file);
                 } else {
@@ -180,6 +180,7 @@ class SoundUI : public SoundUIInterface
             } else {
                 std::cerr << "getBinaryPath CFURLGetFileSystemRepresentation error\n";
             }
+            CFRelease(bundle_ref);
         #endif
         #ifdef ANDROID_DRIVER
             bundle_path_str = "/data/data/__CURRENT_ANDROID_PACKAGE__/files";
@@ -199,7 +200,9 @@ class SoundUI : public SoundUIInterface
         {
             std::string bundle_path_str;
         #if defined(__APPLE__) && !defined(__VCVRACK__) && !defined(JUCE_32BIT) && !defined(JUCE_64BIT)
-            CFBundleRef bundle = CFBundleGetBundleWithIdentifier(CFStringCreateWithCString(kCFAllocatorDefault, path.c_str(), CFStringGetSystemEncoding()));
+            CFStringRef path_ref = CFStringCreateWithCString(kCFAllocatorDefault, path.c_str(), CFStringGetSystemEncoding());
+            CFBundleRef bundle = CFBundleGetBundleWithIdentifier(path_ref);
+            if (path_ref) CFRelease(path_ref);
             if (!bundle) { std::cerr << "getBinaryPathFrom CFBundleGetBundleWithIdentifier error '" << path << "'" << std::endl; return ""; }
          
             CFURLRef bundle_ref = CFBundleCopyBundleURL(bundle);
@@ -211,6 +214,7 @@ class SoundUI : public SoundUIInterface
             } else {
                 std::cerr << "getBinaryPathFrom CFURLGetFileSystemRepresentation error\n";
             }
+            CFRelease(bundle_ref);
         #endif
         #ifdef ANDROID_DRIVER
             bundle_path_str = "/data/data/__CURRENT_ANDROID_PACKAGE__/files";

@@ -11,16 +11,16 @@
  Copyright (C) 2003-2021 GRAME, Centre National de Creation Musicale
  ---------------------------------------------------------------------
  This Architecture section is free software; you can redistribute it
- and/or modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 3 of
+ and/or modify it under the terms of the GNU Lesser General Public License
+ as published by the Free Software Foundation; either version 2.1 of
  the License, or (at your option) any later version.
  
  This program is distributed in the hope that it will be useful,
  but WITHOUT ANY WARRANTY; without even the implied warranty of
  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
+ GNU Lesser General Public License for more details.
  
- You should have received a copy of the GNU General Public License
+ You should have received a copy of the GNU Lesser General Public License
  along with this program; If not, see <http://www.gnu.org/licenses/>.
  
  EXCEPTION : As a special exception, you may create a larger work
@@ -52,6 +52,10 @@
 #include "faust/gui/ControlSequenceUI.h"
 #include "faust/dsp/dsp-tools.h"
 #include "faust/misc.h"
+
+#ifdef SOUNDFILE
+#include "faust/gui/SoundUI.h"
+#endif
 
 /******************************************************************************
  *******************************************************************************
@@ -130,6 +134,11 @@ int main(int argc_aux, char* argv_aux[])
     // Recall state before handling commands
     FUI finterface;
     DSP.buildUserInterface(&finterface);
+
+#ifdef SOUNDFILE
+    SoundUI soundinterface;
+    DSP.buildUserInterface(&soundinterface);
+#endif
     
     CMDUI* interface = new CMDUI(argc, argv, true);
     DSP.buildUserInterface(interface);
@@ -173,6 +182,8 @@ int main(int argc_aux, char* argv_aux[])
             sf_perror(out_sf);
             exit(1);
         }
+        int clipping = SF_TRUE;
+        sf_command(out_sf, SFC_SET_CLIPPING, &clipping, sizeof(clipping));
         
         // Handling of the file containing sequence of time-stamped OSC messages
         ControlSequenceUI sequenceUI(OSCSequenceReader::read(cfilename, in_info.samplerate));
@@ -253,6 +264,8 @@ int main(int argc_aux, char* argv_aux[])
             sf_perror(out_sf);
             exit(1);
         }
+        int clipping = SF_TRUE;
+        sf_command(out_sf, SFC_SET_CLIPPING, &clipping, sizeof(clipping));
         
         // Init DSP with SR
         DSP.init(sample_rate);

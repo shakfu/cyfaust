@@ -66,9 +66,13 @@ extern "C"
     LIBFAUST_API char* getCDSPMachineTarget();
   
     /**
-     * Get the Faust DSP factory associated with a given SHA key (created from the 'expanded' DSP source), 
+     * Get the Faust DSP factory associated with a given factory SHA key (returned by getCSHAKey()),
      * if already allocated in the factories cache and increment it's reference counter. You will have to explicitly
      * use deleteCDSPFactory to properly decrement the reference counter when the factory is no more needed.
+     *
+     * For source/IR/bitcode factories the key includes the effective target and
+     * IR optimization level. Precompiled machine-code keys retain their identity.
+     * It is not the source SHA returned by DSP expansion; obtain it from getCSHAKey().
      *
      * @param sha_key - the SHA key for an already created factory, kept in the factory cache
      *
@@ -79,7 +83,8 @@ extern "C"
     /**
      * Create a Faust DSP factory from a DSP source code as a file. Note that the library keeps an internal cache of all 
      * allocated factories so that the compilation of the same DSP code (that is same source code and 
-     * same set of 'normalized' compilations options) will return the same (reference counted) factory pointer. You will 
+     * same set of 'normalized' compilation options, effective target and optimization level) will return
+     * the same (reference counted) factory pointer. You will
      * have to explicitly use deleteCDSPFactory to properly decrement reference counter when the factory is no more needed.
      *
      * @param filename - the DSP filename
@@ -103,7 +108,8 @@ extern "C"
     /**
      * Create a Faust DSP factory from a DSP source code as a string. Note that the library keeps an internal cache of all 
      * allocated factories so that the compilation of the same DSP code (that is same source code and 
-     * same set of 'normalized' compilations options) will return the same (reference counted) factory pointer. You will 
+     * same set of 'normalized' compilation options, effective target and optimization level) will return
+     * the same (reference counted) factory pointer. You will
      * have to explicitly use deleteCDSPFactory to properly decrement reference counter when the factory is no more needed.
      * 
      * @param name_app - the name of the Faust program
@@ -299,7 +305,8 @@ extern "C"
   
     /**
      * Create a Faust DSP factory from a base64 encoded LLVM bitcode string. Note that the library keeps an internal cache of all 
-     * allocated factories so that the compilation of the same DSP code (that is the same LLVM bitcode string) will return 
+     * allocated factories so that the compilation of the same DSP code (that is the same LLVM bitcode string,
+     * effective target and optimization level) will return
      * the same (reference counted) factory pointer. You will have to explicitly use deleteCDSPFactory to properly 
      * decrement reference counter when the factory is no more needed.
      * 
@@ -356,7 +363,8 @@ extern "C"
     
     /**
      * Create a Faust DSP factory from a LLVM IR (textual) string. Note that the library keeps an internal cache of all 
-     * allocated factories so that the compilation of the same DSP code (that is the same LLVM IR string) will return 
+     * allocated factories so that the compilation of the same DSP code (that is the same LLVM IR string,
+     * effective target and optimization level) will return
      * the same (reference counted) factory pointer. You will have to explicitly use deleteCDSPFactory to properly 
      * decrement reference counter when the factory is no more needed.
      * 
@@ -417,14 +425,14 @@ extern "C"
      * decrement reference counter when the factory is no more needed.
      * 
      * @param machine_code - the machine code string
-     * @param error_msg - the error string to be filled, has to be 4096 characters long
      * @param target - the LLVM machine target: like 'i386-apple-macosx10.6.0:opteron',
      *                 using an empty string takes the current machine settings,
      *                 and i386-apple-macosx10.6.0:generic kind of syntax for a generic processor
+     * @param error_msg - the error string to be filled, has to be 4096 characters long
      *
      * @return the DSP factory on success, otherwise a null pointer.
      */
-    LIBFAUST_API llvm_dsp_factory* readCDSPFactoryFromMachine(const char* machine_code, char* error_msg, const char* target);
+    LIBFAUST_API llvm_dsp_factory* readCDSPFactoryFromMachine(const char* machine_code, const char* target, char* error_msg);
 
     /**
      * Write a Faust DSP factory into a base64 encoded machine code string.
@@ -445,10 +453,10 @@ extern "C"
      * decrement reference counter when the factory is no more needed.
      * 
      * @param machine_code_path - the machine code file pathname
-     * @param error_msg - the error string to be filled, has to be 4096 characters long
      * @param target - the LLVM machine target: like 'i386-apple-macosx10.6.0:opteron',
      *                 using an empty string takes the current machine settings,
      *                 and i386-apple-macosx10.6.0:generic kind of syntax for a generic processor
+     * @param error_msg - the error string to be filled, has to be 4096 characters long
      *
      * @return the DSP factory on success, otherwise a null pointer.
      */

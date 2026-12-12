@@ -60,7 +60,7 @@ PY_VER_MINOR = sys.version_info.minor
 
 DEBUG = True
 
-FAUST_VERSION = "2.88.0"
+FAUST_VERSION = "2.95.5"
 
 # ----------------------------------------------------------------------------
 # type aliases

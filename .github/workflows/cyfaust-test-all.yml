@@ -26,6 +26,8 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]  # windows-latest disabled until sndfile support added
         variant: [dynamic, static]
+    env:
+      UV_PYTHON: "${{ github.event.inputs.py_version }}"  # overrides the local-dev pin in .python-version
 
     steps:
 

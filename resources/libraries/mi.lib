@@ -58,7 +58,7 @@ ma = library("maths.lib");
 ba = library("basics.lib");
 
 declare name "Faust mass-interaction physical modelling library";
-declare version "1.1.0";
+declare version "1.1.3";
 declare author "James Leonard";
 declare author "Romain Michon";
 declare copyright "2018-2020 GRAME / GIPSA-Lab";
@@ -114,7 +114,7 @@ with{
 // #### Usage
 //
 // ```
-// mass(m, grav, x0, xr0),_ : _
+// _ : mass(m, grav, x0, xr0) : _
 // ```
 //
 // Where:
@@ -127,6 +127,7 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
+// os = library("oscillators.lib");
 // mass_test = 0.1 : mi.mass(1.0, 0.0, 0.1, 0.0);
 // ```
 //---------------------------------------------------------
@@ -149,7 +150,7 @@ with{
 // #### Usage
 //
 // ```
-// oscil(m, k, z, grav, x0, xr0),_ : _
+// _ : oscil(m, k, z, grav, x0, xr0) : _
 // ```
 //
 // Where:
@@ -164,7 +165,11 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
+// ba = library("basics.lib");
+// ma = library("maths.lib");
 // oscil_test = 0.1 : mi.oscil(1.0, 0.5, 0.1, 0.0, 0.1, 0.0);
+// oscil_slider_test = 0.1 : mi.oscil(hslider("oscil:m", 1.0, 0.1, 10, 0.01), hslider("oscil:k", 0.5, 0, 2, 0.001), hslider("oscil:z", 0.1, 0, 1, 0.001), 0.0, 0.1, 0.0);
+// oscil_modulated_test = 0.1*ba.pulse(P) : mi.oscil(1.0, 0.05 + 0.45*tri, 0.02, 0.0, 0.0, 0.0) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //---------------------------------------------------------
 oscil(m, k, z, grav, x0, x1) = equation
@@ -188,7 +193,7 @@ with{
 // #### Usage
 //
 // ```
-// ground(x0),_ : _
+// _ : ground(x0) : _
 // ```
 //
 // Where:
@@ -198,6 +203,7 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
+// os = library("oscillators.lib");
 // ground_test = 0.1 : mi.ground(0.1);
 // ```
 //---------------------------------------------------------
@@ -220,7 +226,7 @@ with{
 // #### Usage
 //
 // ```
-// posInput(x0),_,_ : _
+// _,_ : posInput(x0) : _
 // ```
 //
 // Where:
@@ -231,7 +237,7 @@ with{
 // ```
 // mi = library("mi.lib");
 // os = library("oscillators.lib");
-// posInput_test = 0, os.osc(1.0) : mi.posInput(0.0);
+// posInput_test = 0, os.tosc(1.0) : mi.posInput(0.0);
 // ```
 //---------------------------------------------------------
 posInput(init) = _,_ : !,_ : initState(init);
@@ -249,10 +255,14 @@ posInput(init) = _,_ : !,_ : initState(init);
 //------------------------`(mi.)spring`----------------------
 // Implementation of a linear elastic spring interaction.
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// spring(k, x1r, x2r),_,_ : _,_
+// _,_ : spring(k, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -279,10 +289,14 @@ with{
 // Beware: in 32bit precision mode, damping forces can become
 // truncated if position values are not centered around zero!
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// damper(z, x1r, x2r),_,_ : _,_
+// _,_ : damper(z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -294,7 +308,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// damper_test = mi.damper(0.5, 0.0, 0.0, 0.2, -0.2);
+// os = library("oscillators.lib");
+// damper_test = 0.2*os.tosc(220), -0.2*os.tosc(330) : mi.damper(0.5, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 damper(z, x1r0, x2r0, x1, x2) = 
@@ -308,10 +323,14 @@ with{
 // Implementation of a linear viscoelastic spring-damper interaction
 // (a combination of the spring and damper modules).
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// springDamper(k, z, x1r, x2r),_,_ : _,_
+// _,_ : springDamper(k, z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -324,7 +343,12 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// springDamper_test = mi.springDamper(5.0, 0.3, 0.0, 0.0, 0.1, -0.1);
+// ba = library("basics.lib");
+// ma = library("maths.lib");
+// os = library("oscillators.lib");
+// springDamper_test = 0.1*os.tosc(220), -0.1*os.tosc(330) : mi.springDamper(5.0, 0.3, 0.0, 0.0);
+// springDamper_slider_test = 0.1*os.tosc(220), -0.1*os.tosc(330) : mi.springDamper(hslider("springDamper:k", 5.0, 0, 20, 0.01), hslider("springDamper:z", 0.3, 0, 2, 0.01), 0.0, 0.0);
+// springDamper_modulated_test = mi.springDamper(1 + 9*tri, 0.3, 0.0, 0.0, 0.1, -0.1) with { P = int(ma.SR/10); tri = 1 - abs(2*ba.period(P)/P - 1); };
 // ```
 //---------------------------------------------------------
 springDamper(k, z, x1r0, x2r0, x1, x2) = 
@@ -342,10 +366,14 @@ with{
 // Beware: at high displacements, this interaction will break numerical
 // stability conditions ! The `nlSpringDamperClipped` is a safer option.
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// nlSpringDamper2(k, q, z, x1r, x2r),_,_ : _,_
+// _,_ : nlSpringDamper2(k, q, z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -359,7 +387,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// nlSpringDamper2_test = mi.nlSpringDamper2(5.0, 1.0, 0.2, 0.0, 0.0, 0.1, -0.1);
+// os = library("oscillators.lib");
+// nlSpringDamper2_test = 0.1*os.tosc(220), -0.1*os.tosc(330) : mi.nlSpringDamper2(5.0, 1.0, 0.2, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 nlSpringDamper2(k, q, z, x1r0, x2r0, x1, x2) =
@@ -377,10 +406,14 @@ with{
 // Beware: at high displacements, this interaction will break numerical
 // stability conditions ! The `nlSpringDamperClipped` is a safer option.
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// nlSpringDamper3(k, q, z, x1r, x2r),_,_ : _,_
+// _,_ : nlSpringDamper3(k, q, z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -394,7 +427,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// nlSpringDamper3_test = mi.nlSpringDamper3(5.0, 0.5, 0.2, 0.0, 0.0, 0.1, -0.1);
+// os = library("oscillators.lib");
+// nlSpringDamper3_test = 0.1*os.tosc(220), -0.1*os.tosc(330) : mi.nlSpringDamper3(5.0, 0.5, 0.2, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 nlSpringDamper3(k, q, z, x1r0, x2r0, x1, x2) =
@@ -419,10 +453,14 @@ with{
 // So far the interaction clips "hard" (with no soft-knee spline
 // interpolation, etc.)
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// nlSpringDamperClipped(s, c, k, z, x1r, x2r),_,_ : _,_
+// _,_ : nlSpringDamperClipped(s, c, k, z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -437,7 +475,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// nlSpringDamperClipped_test = mi.nlSpringDamperClipped(5.0, 0.5, 8.0, 0.2, 0.0, 0.0, 0.1, -0.1);
+// os = library("oscillators.lib");
+// nlSpringDamperClipped_test = 2*os.tosc(220), -2*os.tosc(330) : mi.nlSpringDamperClipped(5.0, 0.5, 8.0, 0.2, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 nlSpringDamperClipped(s, c, k, z, x1r0, x2r0, x1, x2) =
@@ -468,11 +507,15 @@ with{
 // The tipping point depends both on the stiffness and the distance scaling
 // of the interaction.
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 //
 // #### Usage
 //
 // ```
-// nlPluck(knl, scale, z, x1r, x2r),_,_ : _,_
+// _,_ : nlPluck(knl, scale, z, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -487,7 +530,8 @@ with{
 // ```
 // mi = library("mi.lib");
 // os = library("oscillators.lib");
-// nlPluck_test = (mi.nlPluck(5.0, 0.4, 0.2, 0.2, -0.2, 0.3, -0.3)), os.osc(110) * 0.001;
+// nlPluck_test = (mi.nlPluck(5.0, 0.4, 0.2, 0.2, -0.2, 0.3, -0.3)), os.tosc(110) * 0.001;
+// nlPluck_moving_test = mi.nlPluck(5.0, 0.4, 0.2, 0.2, -0.2, 0.6*os.tosc(110), 0.6*os.tosc(170));
 // ```
 //---------------------------------------------------------
 nlPluck(k, scale, z, x1r0, x2r0, x1, x2) = 
@@ -517,11 +561,15 @@ with{
 // similar to the `nlPluck`) or a mathematical approximation (see
 // Stefan Bilbao's book, Numerical Sound Synthesis).
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 //
 // #### Usage
 //
 // ```
-// nlBow(znl, scale, type, x1r, x2r),_,_ : _,_
+// _,_ : nlBow(znl, scale, type, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -535,7 +583,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// nlBow_test = mi.nlBow(0.5, 0.1, 1.0, 0.0, 0.0, 0.05, -0.05);
+// no = library("noises.lib");
+// nlBow_test = no.multinoise(2) : *(0.1), *(0.05) : mi.nlBow(0.5, 0.1, 1.0, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 nlBow(z, scale, type, x1r0, x2r0, x1, x2) =
@@ -563,11 +612,15 @@ with{
 // Implementation of a collision interaction, producing linear visco-elastic
 // repulsion forces when two mass elements are interpenetrating.
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 //
 // #### Usage
 //
 // ```
-// collision(k, z, thres, x1r, x2r),_,_ : _,_
+// _,_ : collision(k, z, thres, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -581,7 +634,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// collision_test = mi.collision(5.0, 0.2, 0.01, 0.0, 0.0, 0.0, -0.02);
+// os = library("oscillators.lib");
+// collision_test = 0.02*os.tosc(220), -0.02*os.tosc(330) : mi.collision(5.0, 0.2, 0.01, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 collision(k,z,thres,x1r0,x2r0,x1,x2) = 
@@ -598,10 +652,14 @@ with{
 // This interaction is particularly useful for more realistic contact dynamics
 // (greater difference in velocity provides sharper contacts, and reciprocally).
 //
+// Inputs: the positions `x1` and `x2` of the two connected masses. Outputs:
+// the two equal and opposite forces, the one applied to mass 1 first, to be
+// routed back to the force inputs of the masses.
+//
 // #### Usage
 //
 // ```
-// nlCollisionClipped(s, c, k, z, thres, x1r, x2r),_,_ : _,_
+// _,_ : nlCollisionClipped(s, c, k, z, thres, x1r, x2r) : _,_
 // ```
 //
 // Where:
@@ -617,7 +675,8 @@ with{
 // #### Test
 // ```
 // mi = library("mi.lib");
-// nlCollisionClipped_test = mi.nlCollisionClipped(3.0, 0.5, 6.0, 0.2, 0.01, 0.0, 0.0, 0.0, -0.02);
+// os = library("oscillators.lib");
+// nlCollisionClipped_test = 2*os.tosc(220), -2*os.tosc(330) : mi.nlCollisionClipped(3.0, 0.5, 6.0, 0.2, 0.01, 0.0, 0.0);
 // ```
 //---------------------------------------------------------
 nlCollisionClipped(s, c, k, z, thres, x1r0, x2r0, x1, x2) = 

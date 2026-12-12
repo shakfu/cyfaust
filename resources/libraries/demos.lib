@@ -75,9 +75,10 @@ aa = library("aanl.lib");
 sp = library("spats.lib");
 mo = library("motion.lib");
 hy = library("hysteresis.lib");
+pt = library("pinktrombone.lib");
 
 declare name "Faust Demos Library";
-declare version "1.4.0";
+declare version "1.8.2";
 
 //########################################################################################
 /************************************************************************
@@ -247,7 +248,7 @@ with{
 };
 
 
-//---------`(dm.)mth_octave_filterbank_demo` and `(dm.)filterbank_demo`-------------
+//---------`(dm.)mth_octave_filterbank_demo`, `(dm.)filterbank_demo`-------------
 // Graphic Equalizer: each filter-bank output signal routes through a fader.
 //
 // #### Usage
@@ -266,6 +267,7 @@ with{
 // dm = library("demos.lib");
 // no = library("noises.lib");
 // mth_octave_filterbank_demo_test = no.noise : dm.mth_octave_filterbank_demo(1);
+// filterbank_demo_test = no.noise : dm.filterbank_demo;
 // ```
 //--------------------------------------------------------------
 declare mth_octave_filterbank_demo author "Julius O. Smith III";
@@ -291,6 +293,83 @@ with{
 };
 
 filterbank_demo = mth_octave_filterbank_demo(1); // octave-bands = default
+
+//--------------------------`(dm.)tf2_tpt_demo`------------------------------
+// A resonator swept by a sinusoid, realized with `fi.tf2_tpt`. Pink noise
+// (or the input) drives a second-order resonator of unity peak gain whose
+// resonance frequency is modulated by up to 4 octaves either way, at rates
+// up to 2 kHz, with Q from 0.1 to 100. The topology-preserving realization
+// stays stable and accurate under this audio-rate modulation, and runs
+// mirrored above SR/4, so the resonance can reach the Nyquist limit.
+//
+// With the pink-noise source, Level is the output RMS in dBFS: pink noise has
+// the same power in every octave, so a constant-Q band passes about the same
+// power at every frequency, and a table of the measured level versus Q
+// normalizes it (within 1.5 dB from 100 Hz to 15 kHz at 44.1 to 192 kHz,
+// 1 dB for Q >= 1).
+// With the input as source, Level is the gain at the resonance peak.
+//
+// #### Usage
+//
+// ```
+// _ : tf2_tpt_demo : _
+// ```
+//
+// #### Test
+// ```
+// dm = library("demos.lib");
+// no = library("noises.lib");
+// tf2_tpt_demo_test = no.noise : dm.tf2_tpt_demo;
+// ```
+//
+// #### References
+//
+// * Julius O. Smith III, "Digital State-Variable Filters", on the trapezoidal
+//   (TPT) state-variable filter and its time-varying behavior:
+//   <https://ccrma.stanford.edu/~jos/svf/>
+//------------------------------------------------------------
+declare tf2_tpt_demo author "Julius O. Smith III";
+declare tf2_tpt_demo licence "MIT";
+
+tf2_tpt_demo(x) = select2(src, no.pink_noise*norm, x) : resonator : *(level)
+with {
+    tpt_group(w) = vgroup("MODULATED RESONATOR [tooltip: A second-order resonator
+        realized with fi.tf2_tpt, its resonance frequency modulated by a sinusoid.
+        See Faust's filters.lib for documentation and references]", w);
+    src = tpt_group(nentry("[0] Source [style:menu{'Pink noise':0;'Input':1}]
+        [tooltip: Pink noise, normalized to the Level; or the input]", 0, 0, 1, 1));
+    level = tpt_group(hslider("[1] Level [unit:dB] [tooltip: Output RMS level with
+        the pink-noise source; gain at the resonance peak with the input]",
+        -20, -60, 0, 0.1)) : ba.db2linear : si.smoo;
+    freq = tpt_group(hslider("[2] Resonance Frequency [unit:Hz] [scale:log]
+        [tooltip: Center of the modulation]", 1000, 20, 20000, 1)) : si.smoo;
+    logQ = tpt_group(hslider("[3] log10(Q) [tooltip: Q = 0.1 to 100; the bandwidth
+        is the resonance frequency divided by Q]", 1, -1, 2, 0.01)) : si.smoo;
+    modfreq = tpt_group(hslider("[4] Modulation Frequency [unit:Hz] [scale:log]
+        [tooltip: Rate of the sinusoidal modulation]", 1, 0.1, 2000, 0.1));
+    depth = tpt_group(hslider("[5] Modulation Amplitude [unit:octaves] [tooltip:
+        Peak deviation of the resonance frequency]", 1, 0, 4, 0.01)) : si.smoo;
+
+    Q = pow(10, logQ);
+    // minus the output level (dB) of the unit-peak resonator on no.pink_noise
+    // at log10(Q) = -1, -0.75, ..., 2 (mean over 100 Hz to 10 kHz at 48 and
+    // 96 kHz): about 1/Q in power above Q = 3, flattening below Q = 1
+    norm = ba.listInterp((33.01, 32.90, 33.03, 33.62, 34.84, 36.59, 38.67,
+        40.95, 43.34, 45.78, 48.26, 50.76, 53.31), 4*(logQ + 1)) : ba.db2linear;
+    fc = max(10, min(freq*pow(2, depth*os.tosc(modfreq)), 0.5*ma.SR));
+
+    // (1 - r^2)/2 (1 - z^-2)/A(z), poles r*exp(+-j*2*PI*fc/SR), om = 1 - r
+    // computed without cancellation, S from the complementary angle so that
+    // it stays accurate near SR/2
+    resonator = fi.tf2_tpt(P, S, fq, 0, 0, fq)
+    with {
+        om = 0 - ma.expm1(0 - ma.PI*fc/Q/ma.SR);
+        r = 1 - om;
+        P = om*om + 4*r*sin(ma.PI*fc/ma.SR)^2;
+        S = om*om + 4*r*sin(ma.PI*(0.5*ma.SR - fc)/ma.SR)^2;
+        fq = om*(2 - om);
+    };
+};
 
 
 //======================================Effects===========================================
@@ -420,11 +499,9 @@ with{
     meter_group(hbargraph("[1] Compressor Gain Before Makeup [unit:dB] [tooltip: Current gain of
     the compressor in dB]",-50,+10));
 
-    displaygain = _,_ <: _,_,(abs,abs:+) : _,_,gainview : _,attach;
-
-    compressor_stereo_demo =
-    displaygain(co.compressor_stereo(ratio,threshold,attack,release)) :
-    *(makeupgain), *(makeupgain);
+    // the meter shows the gain computed from the input, not from the compressed output
+    compressor_stereo_demo = _,_ <: co.compressor_stereo(ratio,threshold,attack,release),
+        (abs,abs :> gainview) : _,attach : *(makeupgain),*(makeupgain);
 
     ctl_group(x) = knob_group(hgroup("[3] Compression Control", x));
 
@@ -453,7 +530,71 @@ with{
     makeupgain = comp_group(hslider("[5] Makeup Gain [unit:dB]
     [tooltip: The compressed-signal output level is increased by this amount
     (in dB) to make up for the level lost due to compression]",
-    40, -96, 96, 0.1)) : ba.db2linear;
+    12, -96, 96, 0.1)) : ba.db2linear; // default: about unity at -20 dBFS input
+};
+
+//----------------------------`(dm.)xfer_ott_demo`-------------------------
+// Demo application for `co.xfer_ott`, the model of Xfer Records' OTT, with the
+// plug-in's controls in its own units and at its defaults: Depth, Time, In/Out
+// Gain and Upward/Downward strength, and per band (Low / Mid / High) Threshold,
+// Gain and the two branch bypasses. Continuous controls are smoothed; Bypass
+// switches the whole effect off for A/B comparison.
+//
+// #### Usage
+//
+// ```
+// _,_ : xfer_ott_demo : _,_
+// ```
+//
+// #### Test
+// ```
+// dm = library("demos.lib");
+// os = library("oscillators.lib");
+// xfer_ott_demo_test = (os.tosc(220)*0.3, os.tosc(3000)*0.03) : dm.xfer_ott_demo;
+// ```
+//------------------------------------------------------------
+declare xfer_ott_demo author "David Braun";
+declare xfer_ott_demo license "MIT";
+
+xfer_ott_demo = ba.bypass2(bp, ott)
+with {
+    ott_group(x) = vgroup("OTT [tooltip: Model of Xfer Records' OTT (co.xfer_ott);
+        not affiliated with or endorsed by Xfer Records]", x);
+    global_group(x) = ott_group(hgroup("[0] Global", x));
+    band_group(0, x) = ott_group(hgroup("[1] Low", x));
+    band_group(1, x) = ott_group(hgroup("[2] Mid", x));
+    band_group(2, x) = ott_group(hgroup("[3] High", x));
+
+    bp = global_group(checkbox("[0] Bypass [tooltip: When checked, OTT has no effect]"));
+    depth = global_group(hslider("[1] Depth [unit:%] [style:knob]
+        [tooltip: Amount of compression, like a dry/wet control on the gain]",
+        100, 0, 100, 1)) / 100 : si.smoo;
+    time = global_group(hslider("[2] Time [unit:%] [style:knob]
+        [tooltip: Release time scale; 100 % is the plug-in's default]",
+        100, 0, 1000, 1)) / 100 : si.smoo;
+    ingain = global_group(hslider("[3] In Gain [unit:dB] [style:knob]",
+        0, -24, 19.1, 0.1)) : si.smoo;
+    outgain = global_group(hslider("[4] Out Gain [unit:dB] [style:knob]",
+        0, -24, 19.1, 0.1)) : si.smoo;
+    upward = global_group(hslider("[5] Upward [unit:%] [style:knob]
+        [tooltip: Strength of the upward compression (quiet parts raised)]",
+        100, 0, 200, 1)) / 100 : si.smoo;
+    downward = global_group(hslider("[6] Downward [unit:%] [style:knob]
+        [tooltip: Strength of the downward compression (loud parts lowered)]",
+        100, 0, 200, 1)) / 100 : si.smoo;
+
+    // The same four controls in each band's group (distinct paths per band).
+    thresh(k) = band_group(k, vslider("[0] Thresh [unit:%] [style:knob]
+        [tooltip: Band threshold; higher raises quiet parts more and lowers loud parts less]",
+        100, 0, 200, 1)) / 100 : si.smoo;
+    gain(k) = band_group(k, vslider("[1] Gain [unit:dB] [style:knob]",
+        0, -24, 6, 0.1)) : si.smoo;
+    bypUp(k) = band_group(k, checkbox("[2] Bypass Upward"));
+    bypDn(k) = band_group(k, checkbox("[3] Bypass Downward"));
+
+    ott = co.xfer_ott(depth, time, ingain, outgain, upward, downward,
+                      thresh(0), thresh(1), thresh(2), gain(0), gain(1), gain(2),
+                      bypUp(0), bypUp(1), bypUp(2), bypDn(0), bypDn(1), bypDn(2));
 };
 
 
@@ -470,7 +611,7 @@ with{
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // moog_vcf_demo_test = monoOsc(440) : dm.moog_vcf_demo;
 // ```
 //------------------------------------------------------------
@@ -521,7 +662,7 @@ with{
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // wah4_demo_test = monoOsc(440) : dm.wah4_demo;
 // ```
 //------------------------------------------------------------
@@ -552,7 +693,7 @@ with{
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // crybaby_demo_test = monoOsc(440) : dm.crybaby_demo;
 // ```
 //------------------------------------------------------------
@@ -583,7 +724,7 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // flanger_demo_test = stereoOsc(440, 442) : dm.flanger_demo;
 // ```
 //------------------------------------------------------------
@@ -613,7 +754,7 @@ with{
     lfol = os.oscrs;
     lfor = os.oscrc;
 
-    dmax = 2048;
+    dmax = 8192; // 40 ms (both delay sliders at max) is 7680 samples at 192 kHz
     dflange = 0.001 * ma.SR *
         del_group(hslider("[1] Flange Delay [unit:ms] [style:knob]", 10, 0, 20, 0.001));
     odflange = 0.001 * ma.SR *
@@ -642,7 +783,7 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // phaser2_demo_test = stereoOsc(440, 442) : dm.phaser2_demo;
 // ```
 //------------------------------------------------------------
@@ -706,7 +847,7 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // tapeStop_demo_test = stereoOsc(440, 442) : dm.tapeStop_demo;
 // ```
 //------------------------------------------------------------
@@ -749,7 +890,7 @@ with {
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // freeverb_demo_test = stereoOsc(440, 442) : dm.freeverb_demo;
 // ```
 //------------------------------------------------------------
@@ -794,7 +935,7 @@ with{
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // springreverb_demo_test = monoOsc(220) : dm.springreverb_demo;
 // ```
 //------------------------------------------------------------
@@ -826,23 +967,27 @@ with {
 //
 // Where:
 //
-// * `gui_group`: GUI grouping function for the tester controls, or `!` to suppress them
-//
-// For suppressing the `gui_group` input, pass it as `!`.
-// (See `(dm.)fdnrev0_demo` for an example of its use).
+// * `gui_group`: accepted for compatibility and ignored: the tester controls
+//   appear at the top level of the GUI, and every older call compiles,
+//   including `stereo_reverb_tester(!)` and the bare
+//   `process = dm.stereo_reverb_tester;` (three inputs, the first unused).
+//   `(dm.)fdnrev0_demo` puts the same controls in its own group.
 //
 // #### Test
 // ```
 // dm = library("demos.lib");
 // no = library("noises.lib");
 // stereoNoise = no.noise, no.noise;
-// stereo_reverb_tester_test = stereoNoise : dm.stereo_reverb_tester(!);
+// stereo_reverb_tester_test = stereoNoise : dm.stereo_reverb_tester(_);
 // ```
 //------------------------------------------------------------
 declare stereo_reverb_tester author "Julius O. Smith III";
 declare stereo_reverb_tester licence "MIT";
 
-stereo_reverb_tester(revin_group,x,y) = reverb_tester(_,x,y)
+stereo_reverb_tester(gui_group,x,y) = _stereo_reverb_tester(_,x,y);
+
+// stereo_reverb_tester with its controls in revin_group, for fdnrev0_demo
+_stereo_reverb_tester(revin_group,x,y) = reverb_tester(revin_group,x,y)
 with {
     reverb_tester(revin_group,x,y) = inx,iny with {
         ck_group(x) = revin_group(vgroup("[1] Input Config",x));
@@ -874,7 +1019,7 @@ with {
 // #### Usage
 //
 // ```
-// _,_,_,_ : fdnrev0_demo(N,NB,BBSO) : _,_
+// _,_ : fdnrev0_demo(N,NB,BBSO) : _,_
 // ```
 //
 // Where:
@@ -898,11 +1043,11 @@ with {
 declare fdnrev0_demo author "Julius O. Smith III";
 declare fdnrev0_demo licence "MIT";
 
-fdnrev0_demo(N,NB,BBSO) = stereo_reverb_tester(revin_group)
+fdnrev0_demo(N,NB,BBSO) = _stereo_reverb_tester(revin_group)
       <: re.fdnrev0(MAXDELAY,delays,BBSO,freqs,durs,loopgainmax,nonl)
       :> *(gain),*(gain)
 with{
-    MAXDELAY = 8192; // sync w delays and prime_power_delays above
+    MAXDELAY = 8192; // de.prime_power_delays caps every length at 8192
     defdurs = (8.4,6.5,5.0,3.8,2.7); // NB default durations (sec)
     deffreqs = (500,1000,2000,4000); // NB-1 default crossover frequencies (Hz)
     deflens = (56.3,63.0); // 2 default min and max path lengths
@@ -951,21 +1096,20 @@ with{
 };
 
 //---------------------------`(dm.)zita_rev_fdn_demo`------------------------------
-// Reverb demo application based on `zita_rev_fdn`.
+// Reverb demo application based on `zita_rev_fdn`, with an 8-channel input
+// bus and an 8-channel output bus.
 //
 // #### Usage
 //
 // ```
-// fdnIn : zita_rev_fdn_demo : fdnOut
+// si.bus(8) : zita_rev_fdn_demo : si.bus(8)
 // ```
-//
-// Typical use is an 8-channel input bus and an 8-channel output bus.
 //
 // #### Test
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // zita_rev_fdn_demo_test = par(i, 8, monoOsc(440 + i)) : dm.zita_rev_fdn_demo;
 // ```
 //------------------------------------------------------------
@@ -974,7 +1118,7 @@ declare zita_rev_fdn_demo licence "MIT";
 
 zita_rev_fdn_demo = re.zita_rev_fdn(f1,f2,t60dc,t60m,fsmax)
 with{
-    fsmax = 48000.0;
+    fsmax = 192000.0; // sizes the delay lines: covers every sampling rate
     fdn_group(x) = hgroup("Zita_Rev Internal FDN Reverb [tooltip: ~ Zita_Rev's internal
         8x8 Feedback Delay Network (FDN) & Schroeder allpass-comb reverberator.     See
         Faust's reverbs.lib for documentation and references]",x);
@@ -989,7 +1133,7 @@ with{
     2, 1, 8, 0.1));
     f2 = fdn_group(vslider("[4] HF Damping [unit:Hz] [style:knob] [scale:log]
     [tooltip: Frequency (Hz) at which the high-frequency T60 is half the middle-band's T60]",
-    6000, 1500, 0.49*fsmax, 1));
+    6000, 1500, 23520, 1));
 };
 
 //---------------------------`(dm.)zita_light`------------------------------
@@ -1006,7 +1150,7 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // zita_light_test = stereoOsc(440, 442) : dm.zita_light;
 // ```
 //------------------------------------------------------------
@@ -1016,29 +1160,30 @@ declare zita_light licence "MIT";
 zita_light = hgroup("Zita Light",(_,_ <: re.zita_rev1_stereo(rdel,f1,f2,t60dc,t60m,fsmax),_,_ : 
     out_eq,_,_ : dry_wet : out_level))
 with{
-    fsmax = 48000.0;  // highest sampling rate that will be used
-    rdel = 60;    
+    fsmax = 192000.0;  // highest sampling rate that will be used
+    rdel = 40; // zita-rev1 defaults: 40 ms, 200 Hz, 3 s, 2 s, 6 kHz, EQ at 160 Hz and 2.5 kHz
     f1 = 200;
     t60dc = 3;
     t60m = 2;
     f2 = 6000;
-    out_eq = pareq_stereo(eq1f,eq1l,eq1q) : pareq_stereo(eq2f,eq2l,eq2q);
-    pareq_stereo(eqf,eql,Q) = fi.peak_eq_rm(eql,eqf,tpbt), fi.peak_eq_rm(eql,eqf,tpbt)
+    out_eq = pareq_stereo(eq1f,eq1l) : pareq_stereo(eq2f,eq2l);
+    pareq_stereo(eqf,eql) = fi.peak_eq_rm(eql,eqf,tpbt), fi.peak_eq_rm(eql,eqf,tpbt)
     with {
         tpbt = wcT/sqrt(max(0,g)); // tan(PI*B/SR), B bw in Hz (Q^2 ~ g/4)
         wcT = 2*ma.PI*eqf/ma.SR;  // peak frequency in rad/sample
         g = ba.db2linear(eql); // peak gain
     };
-    eq1f = 315;
+    eq1f = 160;
     eq1l = 0;
-    eq1q = 3;
-    eq2f = 1500;
+    eq2f = 2500;
     eq2l = 0;
-    eq2q = 3;
-    dry_wet(x,y) = *(wet) + dry*x, *(wet) + dry*y 
+    // zita-rev1's mix law (reverb.cc): with m = (1 - drywet)/2, dry gain 1 - m^2,
+    // wet gain 0.7 m (2-m)/sqrt(t60m), of which re.zita_rev1_stereo applies 0.525/sqrt(t60m)
+    dry_wet(wl,wr) = *(gd) + gw*wl, *(gd) + gw*wr
     with {
-        wet = 0.5*(drywet+1.0);
-        dry = 1.0-wet;
+        m = 0.5*(1.0-drywet);
+        gd = (1.0-m)*(1.0+m);
+        gw = m*(2.0-m)/0.75;
     };
     drywet = vslider("[1] Wet/Dry Mix [style:knob] [tooltip: Ratio of dry and wet signal. -1 = fully wet, +1 = fully dry]",
         0,-1.0,1.0,0.01) : si.smoo;
@@ -1049,6 +1194,10 @@ with{
 
 //----------------------------------`(dm.)zita_rev1`------------------------------
 // Example GUI for `zita_rev1_stereo` (mostly following the Linux `zita-rev1` GUI).
+// The Wet/Dry Mix follows the `zita-rev1` mix law: with m = (1 - mix)/2,
+// the dry gain is 1 - m^2 and the wet gain 0.7 m (2-m)/sqrt(`t60m`).
+// The defaults are those of `zita-rev1`; as there, the equalizer
+// bandwidths are fixed (no Q control).
 //
 // Only the dry/wet and output level parameters are "dezippered" here. If
 // parameters are to be varied in real time, use `smooth(0.999)` or the like
@@ -1065,7 +1214,7 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // zita_rev1_test = stereoOsc(440, 442) : dm.zita_rev1;
 // ```
 //
@@ -1079,7 +1228,7 @@ declare zita_rev1 licence "MIT";
 zita_rev1 = _,_ <: re.zita_rev1_stereo(rdel,f1,f2,t60dc,t60m,fsmax),_,_ : out_eq,_,_ :
     dry_wet : out_level
 with{
-    fsmax = 48000.0;  // highest sampling rate that will be used
+    fsmax = 192000.0;  // highest sampling rate that will be used
 
     fdn_group(x) = hgroup(
     "[0] Zita_Rev1 [tooltip: ~ ZITA REV1 FEEDBACK DELAY NETWORK (FDN) & SCHROEDER
@@ -1089,7 +1238,7 @@ with{
     in_group(x) = fdn_group(hgroup("[1] Input", x));
 
     rdel = in_group(vslider("[1] In Delay [unit:ms] [style:knob] [tooltip: Delay in ms
-        before reverberation begins]",60,20,100,1));
+        before reverberation begins]",40,20,100,1));
 
     freq_group(x) = fdn_group(hgroup("[2] Decay Times in Bands (see tooltips)", x));
 
@@ -1105,13 +1254,12 @@ with{
 
     f2 = freq_group(vslider("[4] HF Damping [unit:Hz] [style:knob] [scale:log]
     [tooltip: Frequency (Hz) at which the high-frequency T60 is half the middle-band's T60]",
-    6000, 1500, 0.49*fsmax, 1));
+    6000, 1500, 23520, 1));
 
-    out_eq = pareq_stereo(eq1f,eq1l,eq1q) : pareq_stereo(eq2f,eq2l,eq2q);
-    // Zolzer style peaking eq (not used in zita-rev1) (filters.lib):
-    // pareq_stereo(eqf,eql,Q) = peak_eq(eql,eqf,eqf/Q), peak_eq(eql,eqf,eqf/Q);
-    // Regalia-Mitra peaking eq with "Q" hard-wired near sqrt(g)/2 (filters.lib):
-    pareq_stereo(eqf,eql,Q) = fi.peak_eq_rm(eql,eqf,tpbt), fi.peak_eq_rm(eql,eqf,tpbt)
+    out_eq = pareq_stereo(eq1f,eq1l) : pareq_stereo(eq2f,eq2l);
+    // Regalia-Mitra peaking eq with its bandwidth tied to the gain, as in zita-rev1
+    // (pareq.cc), which has no Q control (filters.lib):
+    pareq_stereo(eqf,eql) = fi.peak_eq_rm(eql,eqf,tpbt), fi.peak_eq_rm(eql,eqf,tpbt)
     with {
         tpbt = wcT/sqrt(max(0,g)); // tan(PI*B/SR), B bw in Hz (Q^2 ~ g/4)
         wcT = 2*ma.PI*eqf/ma.SR;  // peak frequency in rad/sample
@@ -1122,31 +1270,28 @@ with{
 
     eq1f = eq1_group(vslider("[1] Eq1 Freq [unit:Hz] [style:knob] [scale:log] [tooltip:
         Center-frequency of second-order Regalia-Mitra peaking equalizer section 1]",
-    315, 40, 2500, 1));
+    160, 40, 2500, 1));
 
     eq1l = eq1_group(vslider("[2] Eq1 Level [unit:dB] [style:knob] [tooltip: Peak level
         in dB of second-order Regalia-Mitra peaking equalizer section 1]", 0, -15, 15, 0.1));
-
-    eq1q = eq1_group(vslider("[3] Eq1 Q [style:knob] [tooltip: Q = centerFrequency/bandwidth
-        of second-order peaking equalizer section 1]", 3, 0.1, 10, 0.1));
 
     eq2_group(x) = fdn_group(hgroup("[4] RM Peaking Equalizer 2", x));
 
     eq2f = eq2_group(vslider("[1] Eq2 Freq [unit:Hz] [style:knob] [scale:log] [tooltip:
         Center-frequency of second-order Regalia-Mitra peaking equalizer section 2]",
-    1500, 160, 10000, 1));
+    2500, 160, 10000, 1));
 
     eq2l = eq2_group(vslider("[2] Eq2 Level [unit:dB] [style:knob] [tooltip: Peak level
         in dB of second-order Regalia-Mitra peaking equalizer section 2]", 0, -15, 15, 0.1));
 
-    eq2q = eq2_group(vslider("[3] Eq2 Q [style:knob] [tooltip: Q = centerFrequency/bandwidth
-        of second-order peaking equalizer section 2]", 3, 0.1, 10, 0.1));
-
     out_group(x) = fdn_group(hgroup("[5] Output", x));
 
-    dry_wet(x,y) = *(wet) + dry*x, *(wet) + dry*y with {
-        wet = 0.5*(drywet+1.0);
-        dry = 1.0-wet;
+    // zita-rev1's mix law (reverb.cc): with m = (1 - drywet)/2, dry gain 1 - m^2,
+    // wet gain 0.7 m (2-m)/sqrt(t60m), of which re.zita_rev1_stereo applies 0.525/sqrt(t60m)
+    dry_wet(wl,wr) = *(gd) + gw*wl, *(gd) + gw*wr with {
+        m = 0.5*(1.0-drywet);
+        gd = (1.0-m)*(1.0+m);
+        gw = m*(2.0-m)/0.75;
     };
 
     drywet = out_group(vslider("[1] Wet/Dry Mix [style:knob] [tooltip: Ratio of dry and wet signal. -1 = fully wet, +1 = fully dry]",
@@ -1160,7 +1305,7 @@ with{
 
 
 //----------------------------------`(dm.)vital_rev_demo`------------------------------
-// Example GUI for `vital_rev` with all parameters exposed.
+// Example GUI for `vital_rev` with smoothed controls, except for size.
 //
 // #### Usage
 //
@@ -1173,19 +1318,16 @@ with{
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // vital_rev_demo_test = stereoOsc(440, 442) : dm.vital_rev_demo;
 // ```
 //------------------------------------------------------------
 vital_rev_demo = hgroup("Reverb", re.vital_rev(prelow, prehigh, lowcutoff, highcutoff, lowgain, highgain, chorus_amt, chorus_freq, predelay, time, size, mix))
 with {
-    // SMOO = _; 
-    SMOO = si.smoo; // optionally turn on smoo of hsliders
-
-    Prefilter(x) = hgroup("[0] Pre-filter", x:SMOO);
-    Filter(x) = hgroup("[1] Filter", x:SMOO);
-    Chorus(x) = hgroup("[2] Chorus", x:SMOO);
-    Space(x) = hgroup("[3] Space", x:SMOO);
+    Prefilter(x) = hgroup("[0] Pre-filter", x : si.smoo);
+    Filter(x) = hgroup("[1] Filter", x : si.smoo);
+    Chorus(x) = hgroup("[2] Chorus", x : si.smoo);
+    Space(x) = hgroup("[3] Space", x);
 
     prelow = Prefilter(hslider("[0] Low Cutoff [style:knob]", it.remap(16,135,0,1,16), 0, 1, .01));
     prehigh = Prefilter(hslider("[1] High Cutoff [style:knob]", it.remap(16,135,0,1,110), 0, 1, .01));
@@ -1199,11 +1341,11 @@ with {
     chorus_amt = Chorus(hslider("[0] Amount [style:knob]", .01, 0, 1, .01));
     chorus_freq = Chorus(hslider("[1] Rate [style:knob]", 0.1, 0, 1, .01));
 
-    predelay = Space(hslider("[0] Pre-Delay [style:knob]", 0, 0, 1, .01));
-    time = Space(hslider("[1] Decay Time [style:knob]", 0.5, 0, 1, .01));
+    predelay = Space(hslider("[0] Pre-Delay [style:knob]", 0, 0, 1, .01) : si.smoo);
+    time = Space(hslider("[1] Decay Time [style:knob]", 0.5, 0, 1, .01) : si.smoo);
     size = Space(hslider("[2] Size [style:knob]", .5, 0, 1, .01)) : aa.clip(0, 1);
 
-    mix = hslider("[4] Mix [style:knob]",  1, 0, 1, .01) : SMOO : aa.clip(0, 1);
+    mix = hslider("[4] Mix [style:knob]",  1, 0, 1, .01) : si.smoo : aa.clip(0, 1);
 };
 declare vital_rev_demo author "David Braun";
 declare vital_rev_demo license "GPL-3.0-only";
@@ -1226,7 +1368,7 @@ declare vital_rev_demo license "GPL-3.0-only";
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // reverbTank_demo_test = stereoOsc(440, 442) : dm.reverbTank_demo;
 // ```
 //
@@ -1459,7 +1601,7 @@ declare reverbTank_demo license "LicenseRef-STK-4.3";
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // kb_rom_rev1_demo_test = stereoOsc(440, 442) : dm.kb_rom_rev1_demo;
 // ```
 //------------------------------------------------------------
@@ -1498,7 +1640,7 @@ with {
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // dattorro_rev_demo_test = stereoOsc(440, 442) : dm.dattorro_rev_demo;
 // ```
 //------------------------------------------------------------
@@ -1547,7 +1689,7 @@ with {
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // jprev_demo_test = stereoOsc(440, 442) : dm.jprev_demo;
 // ```
 //------------------------------------------------------------
@@ -1591,7 +1733,7 @@ with {
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
 // stereoOsc(f1, f2) = monoOsc(f1), monoOsc(f2);
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // greyhole_demo_test = stereoOsc(440, 442) : dm.greyhole_demo;
 // ```
 //------------------------------------------------------------
@@ -1630,7 +1772,7 @@ with {
 // #### Test
 // ```
 // dm = library("demos.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // os = library("oscillators.lib");
 // sawtooth_demo_test = dm.sawtooth_demo + monoOsc(110) * 0.001;
 // ```
@@ -1660,7 +1802,7 @@ with{
         suppression]",2,1,os.MAX_SAW_ORDER,1));
     sawchoice = _ <: par(i,os.MAX_SAW_ORDER,os.sawN(i+1)) :
         ba.selectn(int(os.MAX_SAW_ORDER), int(saworder-1)); // when max is pwr of 2
-    tone = (amp/3) * (sawchoice(sfreq) + sawchoice(sfreq*detune1) + sawchoice(sfreq*detune2));
+    tone = (1/3) * (sawchoice(sfreq) + sawchoice(sfreq*detune1) + sawchoice(sfreq*detune2));
     signal = amp * select2(ei, select2(ss, tone, white_or_pink_noise), _);
     white_or_pink_noise = select2(wp,no.noise,no.pink_noise);
     checkbox_group(x) = knob_group(vgroup("[7] Alternate Signals",x));
@@ -1751,7 +1893,7 @@ with{
     freq = af_group(hslider("[2] Frequency [unit:PK] [style:hslider] [tooltip: Sawtooth
         frequency as a Piano Key (PK) number (A440 = key 49)]",49,1,88,0.01) : ba.pianokey2hz);
 
-    detune1 = 1 - 0.01 * knob_group(
+    detune1 = 1 + 0.01 * knob_group(
         vslider("[3] Detuning 1 [unit:%%] [style:knob]
     [tooltip: Percentage frequency-shift up or down for second oscillator]",
     -0.1,-10,10,0.01));
@@ -1928,13 +2070,16 @@ with{
 
 
 //--------------------------`(dm.)latch_demo`---------------------------
-// Illustrate latch operation.
+// Illustrate latch operation. The three outputs are a sine signal, the
+// latch control signal, and the sine sampled and held by the latch.
 //
 // #### Usage
 //
 // ```
-// latch_demo : _
+// latch_demo : _,_,_
 // ```
+//
+// #### Example
 //
 // One way to visualize it is:
 //
@@ -1964,12 +2109,16 @@ with{
 
 //--------------------------`(dm.)envelopes_demo`---------------------------
 // Illustrate various envelopes overlaid, including their gate * 1.1.
+// The eight outputs are the gate * 1.1, then the `smoothEnvelope`, `ar`,
+// `arfe`, `are`, `asr`, `adsr` and `adsre` envelopes.
 //
 // #### Usage
 //
 // ```
-// envelopes_demo : envelopeBus
+// envelopes_demo : si.bus(8)
 // ```
+//
+// #### Example
 //
 // One way to visualize it is:
 //
@@ -2007,12 +2156,23 @@ with{
 
 //-------------------`(dm.)fft_spectral_level_demo`------------------
 // Make a real-time spectrum analyzer using FFT from analyzers.lib.
+// The input signal is passed through, its spectrum is displayed in bargraphs.
 //
 // #### Usage
 //
 // ```
+// _ : fft_spectral_level_demo(N) : _
+// ```
+//
+// Where:
+//
+// * `N`: FFT size (must be a power of 2 known at compile time)
+//
+// #### Example
+//
+// ```
 // echo 'import("stdfaust.lib");' > fft_spectral_level_demo.dsp
-// echo 'process = dm.fft_spectral_level_demo;' >> fft_spectral_level_demo.dsp
+// echo 'process = dm.fft_spectral_level_demo(256);' >> fft_spectral_level_demo.dsp
 // Mac:
 //   faust2caqt fft_spectral_level_demo.dsp
 //   open fft_spectral_level_demo.app
@@ -2046,9 +2206,20 @@ with{
 };
 
 //-----------------`(dm.)reverse_echo_demo`----------------
-// Multichannel echo effect with reverse delays.
+// Multichannel echo effect with reverse delays, the nChans echo channels
+// being panned to stereo.
 //
 // #### Usage
+//
+// ```
+// _ : reverse_echo_demo(nChans) : _,_
+// ```
+//
+// Where:
+//
+// * `nChans`: number of echo channels, an integer > 1 known at compile time
+//
+// #### Example
 //
 // ```
 // echo 'import("stdfaust.lib");' > reverse_echo_demo.dsp
@@ -2098,6 +2269,12 @@ with {
 // #### Usage
 //
 // ```
+// _ : pospass_demo : _,_
+// ```
+//
+// #### Example
+//
+// ```
 // echo 'import("stdfaust.lib");' > pospass_demo.dsp
 // echo 'process = dm.pospass_demo;' >> pospass_demo.dsp
 // Mac:
@@ -2116,7 +2293,7 @@ with {
 // ```
 // dm = library("demos.lib");
 // os = library("oscillators.lib");
-// monoOsc(freq) = os.osc(freq);
+// monoOsc(freq) = os.tosc(freq);
 // pospass_demo_test = monoOsc(440) : dm.pospass_demo;
 // ```
 //-------------------------------------------------------------------
@@ -2129,14 +2306,16 @@ pospass_demo(x) = analytic_signal, modulator : si.cmul with {
   octavesShift = hslider("Frequency Shift in octaves away from SR/16",
          -2,-7,3,0.001) : si.smooth(0.999);
   in_select = checkbox("Use Mic");
-  sine_tone = os.oscrs(f0);
+  sine_tone = os.tosc(f0);
   f0 = ma.SR/16.0;   // original frequency to be shifted
   fn = f0 * 2.0^octavesShift; // modulated frequency
   df = fn - f0; // frequency-shift as a difference
   input = select2(in_select, sine_tone, x);
   analytic_signal = input : fi.pospass6e(fc); // filter out neg freqs
   //analytic_signal = os.oscrs(f0) : fi.pospass(N,fc); // Butterworth case
-  modulator = os.oscrq(df) : si.cconj; // complex modulation sinusoid
+  // complex modulation sinusoid, on a phasor: the rotation of os.oscrq(df)
+  // drifts in amplitude in single precision (+0.23 % after 1 s at 192 kHz)
+  modulator = 2.0 * ma.PI * os.lf_sawpos(df) <: sin, cos : si.cconj;
   // modulator(n) = exp(sqrt(-1) * 2 * ma.PI * df * n / ma.SR) // if complex ok
 };
 
@@ -2294,14 +2473,14 @@ with{
 
 //----------------------------`(dm.)vocoder_demo`-------------------------
 // Use example of the vocoder function where an impulse train is used
-// as excitation.
+// as excitation. The vocoder output is duplicated on two outputs.
 //
 // #### Usage
 //
 // ```
-// _ : vocoder_demo : _
-// 
+// _ : vocoder_demo : _,_
 // ```
+//
 // #### Test
 // ```
 // dm = library("demos.lib");
@@ -2565,30 +2744,36 @@ with {
 // - Ingests six 3-axis IMUs (left arm, feet, back, right arm, head, stomach).
 // - Derives shock triggers, inclinometers, projected gravity, accel/gyro envelopes,
 //   six-face orientation weights per sensor, and raw/scaled axis taps.
-// - Exposes 92 UI-gated outputs matching the motion.lib signal names.
+// - Exposes 92 outputs matching the motion.lib signal names, each gated by
+//   its own checkbox: an output whose checkbox is off is 0.
+//
+// The 18 inputs are, in order: `leftArm_x`, `leftArm_y`, `leftArm_z`,
+// `feet_x`, `feet_y`, `feet_z`, `back_x`, `back_y`, `back_z`,
+// `rightArm_x`, `rightArm_y`, `rightArm_z`, `head_x`, `head_y`, `head_z`,
+// `stomach_x`, `stomach_y`, `stomach_z`.
 //
 // #### Usage
 //
 // ```
-// motion_wrapper_demo :
-//   (leftArm_x,  leftArm_y,  leftArm_z,
-//    feet_x,     feet_y,     feet_z,
-//    back_x,     back_y,     back_z,
-//    rightArm_x, rightArm_y, rightArm_z,
-//    head_x,     head_y,     head_z,
-//    stomach_x,  stomach_y,  stomach_z) -> 92 outputs
+// si.bus(18) : motion_wrapper_demo : si.bus(92)
 // ```
 //
 // #### Test
 // ```
 // dm = library("demos.lib");
-// motion_wrapper_demo_test = dm.motion_wrapper_demo;
+// os = library("oscillators.lib");
+// motion_wrapper_demo_test = par(i, 18, 0.5*os.tosc(0.5 + 0.5*i)) : dm.motion_wrapper_demo;
 // ```
 //-------------------------------------------------
 motion_wrapper_demo = demoGroup(wrapperGraph)
 with {
     // Group controls under a dedicated demo folder.
     demoGroup(x) = vgroup("[4] Motion Wrapper Demo", x);
+
+    // Gate an output by its checkbox: 0 when the checkbox is off. A plain
+    // select2 rather than the enable primitive, so that a disabled output
+    // is 0 with every compiler and backend.
+    gate(on) = select2(on, 0, _);
 
     // Sensor inputs
     accX = hslider("acc_x [acc:0 0 -30 0 30][hidden:1]", 0, -1, 1, 0.001);
@@ -2695,105 +2880,105 @@ with {
                  head_x, head_y, head_z,
                  stomach_x, stomach_y, stomach_z) =
       vgroup("Motion",
-        (sxp : enable(checkbox("[00]sxpOn [motionName:sxp]")) ),
-        (syp : enable(checkbox("[01]sypOn [motionName:syp]")) ),
-        (szp : enable(checkbox("[02]szpOn [motionName:szp]")) ),
-        (sxn : enable(checkbox("[03]sxnOn [motionName:sxn]")) ),
-        (syn : enable(checkbox("[04]synOn [motionName:syn]")) ),
-        (szn : enable(checkbox("[05]sznOn [motionName:szn]")) ),
-        (ixp : enable(checkbox("[06]ixpOn [motionName:ixp]")) ),
-        (iyp : enable(checkbox("[07]iypOn [motionName:iyp]")) ),
-        (izp : enable(checkbox("[08]izpOn [motionName:izp]")) ),
-        (ixn : enable(checkbox("[09]ixnOn [motionName:ixn]")) ),
-        (iyn : enable(checkbox("[10]iynOn [motionName:iyn]")) ),
-        (izn : enable(checkbox("[11]iznOn [motionName:izn]")) ),
-        (pixp : enable(checkbox("[12]pixpOn [motionName:pixp]")) ),
-        (piyp : enable(checkbox("[13]piypOn [motionName:piyp]")) ),
-        (pizp : enable(checkbox("[14]pizpOn [motionName:pizp]")) ),
-        (pixn : enable(checkbox("[15]pixnOn [motionName:pixn]")) ),
-        (piyn : enable(checkbox("[16]piynOn [motionName:piyn]")) ),
-        (pizn : enable(checkbox("[17]piznOn [motionName:pizn]")) ),
-        (axpn : enable(checkbox("[18]axpnOn [motionName:axpn]")) ),
-        (aypn : enable(checkbox("[19]aypnOn [motionName:aypn]")) ),
-        (azpn : enable(checkbox("[20]azpnOn [motionName:azpn]")) ),
-        (axp : enable(checkbox("[21]axpOn [motionName:axp]")) ),
-        (ayp : enable(checkbox("[22]aypOn [motionName:ayp]")) ),
-        (azp : enable(checkbox("[23]azpOn [motionName:azp]")) ),
-        (axn : enable(checkbox("[24]axnOn [motionName:axn]")) ),
-        (ayn : enable(checkbox("[25]aynOn [motionName:ayn]")) ),
-        (azn : enable(checkbox("[26]aznOn [motionName:azn]")) ),
-        (totalaccel : enable(checkbox("[27]totalaccelOn [motionName:totalaccel]")) ),
-        (gxpn : enable(checkbox("[28]gxpnOn [motionName:gxpn]")) ),
-        (gypn : enable(checkbox("[29]gypnOn [motionName:gypn]")) ),
-        (gzpn : enable(checkbox("[30]gzpnOn [motionName:gzpn]")) ),
-        (gxp : enable(checkbox("[31]gxpOn [motionName:gxp]")) ),
-        (gyp : enable(checkbox("[32]gypOn [motionName:gyp]")) ),
-        (gzp : enable(checkbox("[33]gzpOn [motionName:gzp]")) ),
-        (gxn : enable(checkbox("[34]gxnOn [motionName:gxn]")) ),
-        (gyn : enable(checkbox("[35]gynOn [motionName:gyn]")) ),
-        (gzn : enable(checkbox("[36]gznOn [motionName:gzn]")) ),
-        (totalgyro : enable(checkbox("[37]totalgyroOn [motionName:totalgyro]")) ),
+        (sxp : gate(checkbox("[00]sxpOn [motionName:sxp]")) ),
+        (syp : gate(checkbox("[01]sypOn [motionName:syp]")) ),
+        (szp : gate(checkbox("[02]szpOn [motionName:szp]")) ),
+        (sxn : gate(checkbox("[03]sxnOn [motionName:sxn]")) ),
+        (syn : gate(checkbox("[04]synOn [motionName:syn]")) ),
+        (szn : gate(checkbox("[05]sznOn [motionName:szn]")) ),
+        (ixp : gate(checkbox("[06]ixpOn [motionName:ixp]")) ),
+        (iyp : gate(checkbox("[07]iypOn [motionName:iyp]")) ),
+        (izp : gate(checkbox("[08]izpOn [motionName:izp]")) ),
+        (ixn : gate(checkbox("[09]ixnOn [motionName:ixn]")) ),
+        (iyn : gate(checkbox("[10]iynOn [motionName:iyn]")) ),
+        (izn : gate(checkbox("[11]iznOn [motionName:izn]")) ),
+        (pixp : gate(checkbox("[12]pixpOn [motionName:pixp]")) ),
+        (piyp : gate(checkbox("[13]piypOn [motionName:piyp]")) ),
+        (pizp : gate(checkbox("[14]pizpOn [motionName:pizp]")) ),
+        (pixn : gate(checkbox("[15]pixnOn [motionName:pixn]")) ),
+        (piyn : gate(checkbox("[16]piynOn [motionName:piyn]")) ),
+        (pizn : gate(checkbox("[17]piznOn [motionName:pizn]")) ),
+        (axpn : gate(checkbox("[18]axpnOn [motionName:axpn]")) ),
+        (aypn : gate(checkbox("[19]aypnOn [motionName:aypn]")) ),
+        (azpn : gate(checkbox("[20]azpnOn [motionName:azpn]")) ),
+        (axp : gate(checkbox("[21]axpOn [motionName:axp]")) ),
+        (ayp : gate(checkbox("[22]aypOn [motionName:ayp]")) ),
+        (azp : gate(checkbox("[23]azpOn [motionName:azp]")) ),
+        (axn : gate(checkbox("[24]axnOn [motionName:axn]")) ),
+        (ayn : gate(checkbox("[25]aynOn [motionName:ayn]")) ),
+        (azn : gate(checkbox("[26]aznOn [motionName:azn]")) ),
+        (totalaccel : gate(checkbox("[27]totalaccelOn [motionName:totalaccel]")) ),
+        (gxpn : gate(checkbox("[28]gxpnOn [motionName:gxpn]")) ),
+        (gypn : gate(checkbox("[29]gypnOn [motionName:gypn]")) ),
+        (gzpn : gate(checkbox("[30]gzpnOn [motionName:gzpn]")) ),
+        (gxp : gate(checkbox("[31]gxpOn [motionName:gxp]")) ),
+        (gyp : gate(checkbox("[32]gypOn [motionName:gyp]")) ),
+        (gzp : gate(checkbox("[33]gzpOn [motionName:gzp]")) ),
+        (gxn : gate(checkbox("[34]gxnOn [motionName:gxn]")) ),
+        (gyn : gate(checkbox("[35]gynOn [motionName:gyn]")) ),
+        (gzn : gate(checkbox("[36]gznOn [motionName:gzn]")) ),
+        (totalgyro : gate(checkbox("[37]totalgyroOn [motionName:totalgyro]")) ),
 
-        (leftArm_stageLeft : enable(checkbox("[38]leftArm_stageLeftOn [motionName:leftArm_stageLeft]")) ),
-        (leftArm_rear : enable(checkbox("[39]leftArm_rearOn [motionName:leftArm_rear]")) ),
-        (leftArm_stageRight : enable(checkbox("[40]leftArm_stageRightOn [motionName:leftArm_stageRight]")) ),
-        (leftArm_front : enable(checkbox("[41]leftArm_frontOn [motionName:leftArm_front]")) ),
-        (leftArm_down : enable(checkbox("[42]leftArm_downOn [motionName:leftArm_down]")) ),
-        (leftArm_up : enable(checkbox("[43]leftArm_upOn [motionName:leftArm_up]")) ),
+        (leftArm_stageLeft : gate(checkbox("[38]leftArm_stageLeftOn [motionName:leftArm_stageLeft]")) ),
+        (leftArm_rear : gate(checkbox("[39]leftArm_rearOn [motionName:leftArm_rear]")) ),
+        (leftArm_stageRight : gate(checkbox("[40]leftArm_stageRightOn [motionName:leftArm_stageRight]")) ),
+        (leftArm_front : gate(checkbox("[41]leftArm_frontOn [motionName:leftArm_front]")) ),
+        (leftArm_down : gate(checkbox("[42]leftArm_downOn [motionName:leftArm_down]")) ),
+        (leftArm_up : gate(checkbox("[43]leftArm_upOn [motionName:leftArm_up]")) ),
 
-        (feet_stageLeft : enable(checkbox("[44]feet_stageLeftOn [motionName:feet_stageLeft]")) ),
-        (feet_rear : enable(checkbox("[45]feet_rearOn [motionName:feet_rear]")) ),
-        (feet_stageRight : enable(checkbox("[46]feet_stageRightOn [motionName:feet_stageRight]")) ),
-        (feet_front : enable(checkbox("[47]feet_frontOn [motionName:feet_front]")) ),
-        (feet_down : enable(checkbox("[48]feet_downOn [motionName:feet_down]")) ),
-        (feet_up : enable(checkbox("[49]feet_upOn [motionName:feet_up]")) ),
+        (feet_stageLeft : gate(checkbox("[44]feet_stageLeftOn [motionName:feet_stageLeft]")) ),
+        (feet_rear : gate(checkbox("[45]feet_rearOn [motionName:feet_rear]")) ),
+        (feet_stageRight : gate(checkbox("[46]feet_stageRightOn [motionName:feet_stageRight]")) ),
+        (feet_front : gate(checkbox("[47]feet_frontOn [motionName:feet_front]")) ),
+        (feet_down : gate(checkbox("[48]feet_downOn [motionName:feet_down]")) ),
+        (feet_up : gate(checkbox("[49]feet_upOn [motionName:feet_up]")) ),
 
-        (back_stageLeft : enable(checkbox("[50]back_stageLeftOn [motionName:back_stageLeft]")) ),
-        (back_rear : enable(checkbox("[51]back_rearOn [motionName:back_rear]")) ),
-        (back_stageRight : enable(checkbox("[52]back_stageRightOn [motionName:back_stageRight]")) ),
-        (back_front : enable(checkbox("[53]back_frontOn [motionName:back_front]")) ),
-        (back_down : enable(checkbox("[54]back_downOn [motionName:back_down]")) ),
-        (back_up : enable(checkbox("[55]back_upOn [motionName:back_up]")) ),
+        (back_stageLeft : gate(checkbox("[50]back_stageLeftOn [motionName:back_stageLeft]")) ),
+        (back_rear : gate(checkbox("[51]back_rearOn [motionName:back_rear]")) ),
+        (back_stageRight : gate(checkbox("[52]back_stageRightOn [motionName:back_stageRight]")) ),
+        (back_front : gate(checkbox("[53]back_frontOn [motionName:back_front]")) ),
+        (back_down : gate(checkbox("[54]back_downOn [motionName:back_down]")) ),
+        (back_up : gate(checkbox("[55]back_upOn [motionName:back_up]")) ),
 
-        (rightArm_stageLeft : enable(checkbox("[56]rightArm_stageLeftOn [motionName:rightArm_stageLeft]")) ),
-        (rightArm_rear : enable(checkbox("[57]rightArm_rearOn [motionName:rightArm_rear]")) ),
-        (rightArm_stageRight : enable(checkbox("[58]rightArm_stageRightOn [motionName:rightArm_stageRight]")) ),
-        (rightArm_front : enable(checkbox("[59]rightArm_frontOn [motionName:rightArm_front]")) ),
-        (rightArm_down : enable(checkbox("[60]rightArm_downOn [motionName:rightArm_down]")) ),
-        (rightArm_up : enable(checkbox("[61]rightArm_upOn [motionName:rightArm_up]")) ),
+        (rightArm_stageLeft : gate(checkbox("[56]rightArm_stageLeftOn [motionName:rightArm_stageLeft]")) ),
+        (rightArm_rear : gate(checkbox("[57]rightArm_rearOn [motionName:rightArm_rear]")) ),
+        (rightArm_stageRight : gate(checkbox("[58]rightArm_stageRightOn [motionName:rightArm_stageRight]")) ),
+        (rightArm_front : gate(checkbox("[59]rightArm_frontOn [motionName:rightArm_front]")) ),
+        (rightArm_down : gate(checkbox("[60]rightArm_downOn [motionName:rightArm_down]")) ),
+        (rightArm_up : gate(checkbox("[61]rightArm_upOn [motionName:rightArm_up]")) ),
 
-        (head_stageLeft : enable(checkbox("[62]head_stageLeftOn [motionName:head_stageLeft]")) ),
-        (head_rear : enable(checkbox("[63]head_rearOn [motionName:head_rear]")) ),
-        (head_stageRight : enable(checkbox("[64]head_stageRightOn [motionName:head_stageRight]")) ),
-        (head_front : enable(checkbox("[65]head_frontOn [motionName:head_front]")) ),
-        (head_down : enable(checkbox("[66]head_downOn [motionName:head_down]")) ),
-        (head_up : enable(checkbox("[67]head_upOn [motionName:head_up]")) ),
+        (head_stageLeft : gate(checkbox("[62]head_stageLeftOn [motionName:head_stageLeft]")) ),
+        (head_rear : gate(checkbox("[63]head_rearOn [motionName:head_rear]")) ),
+        (head_stageRight : gate(checkbox("[64]head_stageRightOn [motionName:head_stageRight]")) ),
+        (head_front : gate(checkbox("[65]head_frontOn [motionName:head_front]")) ),
+        (head_down : gate(checkbox("[66]head_downOn [motionName:head_down]")) ),
+        (head_up : gate(checkbox("[67]head_upOn [motionName:head_up]")) ),
 
-        (stomach_stageLeft : enable(checkbox("[68]stomach_stageLeftOn [motionName:stomach_stageLeft]")) ),
-        (stomach_rear : enable(checkbox("[69]stomach_rearOn [motionName:stomach_rear]")) ),
-        (stomach_stageRight : enable(checkbox("[70]stomach_stageRightOn [motionName:stomach_stageRight]")) ),
-        (stomach_front : enable(checkbox("[71]stomach_frontOn [motionName:stomach_front]")) ),
-        (stomach_down : enable(checkbox("[72]stomach_downOn [motionName:stomach_down]")) ),
-        (stomach_up : enable(checkbox("[73]stomach_upOn [motionName:stomach_up]")) ),
+        (stomach_stageLeft : gate(checkbox("[68]stomach_stageLeftOn [motionName:stomach_stageLeft]")) ),
+        (stomach_rear : gate(checkbox("[69]stomach_rearOn [motionName:stomach_rear]")) ),
+        (stomach_stageRight : gate(checkbox("[70]stomach_stageRightOn [motionName:stomach_stageRight]")) ),
+        (stomach_front : gate(checkbox("[71]stomach_frontOn [motionName:stomach_front]")) ),
+        (stomach_down : gate(checkbox("[72]stomach_downOn [motionName:stomach_down]")) ),
+        (stomach_up : gate(checkbox("[73]stomach_upOn [motionName:stomach_up]")) ),
 
-        (ixpn : enable(checkbox("[74]ixpnOn [motionName:ixpn]")) ),
-        (iypn : enable(checkbox("[75]iypnOn [motionName:iypn]")) ),
-        (izpn : enable(checkbox("[76]izpnOn [motionName:izpn]")) ),
-        (ixpn_sym : enable(checkbox("[77]ixpn_symOn [motionName:ixpn_sym]")) ),
-        (iypn_sym : enable(checkbox("[78]iypn_symOn [motionName:iypn_sym]")) ),
-        (izpn_sym : enable(checkbox("[79]izpn_symOn [motionName:izpn_sym]")) ),
-        (back_x_scaled : enable(checkbox("[80]back_x_scaledOn [motionName:back_x_scaled]")) ),
-        (back_y_scaled : enable(checkbox("[81]back_y_scaledOn [motionName:back_y_scaled]")) ),
-        (back_x : enable(checkbox("[82]back_xOn [motionName:back_x]")) ),
-        (back_y : enable(checkbox("[83]back_yOn [motionName:back_y]")) ),
-        (back_z : enable(checkbox("[84]back_zOn [motionName:back_z]")) ),
-        (head_x : enable(checkbox("[85]head_xOn [motionName:head_x]")) ),
-        (head_y : enable(checkbox("[86]head_yOn [motionName:head_y]")) ),
-        (head_z : enable(checkbox("[87]head_zOn [motionName:head_z]")) ),
-        (leftArm_x : enable(checkbox("[88]leftArm_xOn [motionName:leftArm_x]")) ),
-        (leftArm_y : enable(checkbox("[89]leftArm_yOn [motionName:leftArm_y]")) ),
-        (leftArm_z : enable(checkbox("[90]leftArm_zOn [motionName:leftArm_z]")) ),
-        (gyro_xy : enable(checkbox("[91]gyro_xyOn [motionName:gyro_xy]")) )
+        (ixpn : gate(checkbox("[74]ixpnOn [motionName:ixpn]")) ),
+        (iypn : gate(checkbox("[75]iypnOn [motionName:iypn]")) ),
+        (izpn : gate(checkbox("[76]izpnOn [motionName:izpn]")) ),
+        (ixpn_sym : gate(checkbox("[77]ixpn_symOn [motionName:ixpn_sym]")) ),
+        (iypn_sym : gate(checkbox("[78]iypn_symOn [motionName:iypn_sym]")) ),
+        (izpn_sym : gate(checkbox("[79]izpn_symOn [motionName:izpn_sym]")) ),
+        (back_x_scaled : gate(checkbox("[80]back_x_scaledOn [motionName:back_x_scaled]")) ),
+        (back_y_scaled : gate(checkbox("[81]back_y_scaledOn [motionName:back_y_scaled]")) ),
+        (back_x : gate(checkbox("[82]back_xOn [motionName:back_x]")) ),
+        (back_y : gate(checkbox("[83]back_yOn [motionName:back_y]")) ),
+        (back_z : gate(checkbox("[84]back_zOn [motionName:back_z]")) ),
+        (head_x : gate(checkbox("[85]head_xOn [motionName:head_x]")) ),
+        (head_y : gate(checkbox("[86]head_yOn [motionName:head_y]")) ),
+        (head_z : gate(checkbox("[87]head_zOn [motionName:head_z]")) ),
+        (leftArm_x : gate(checkbox("[88]leftArm_xOn [motionName:leftArm_x]")) ),
+        (leftArm_y : gate(checkbox("[89]leftArm_yOn [motionName:leftArm_y]")) ),
+        (leftArm_z : gate(checkbox("[90]leftArm_zOn [motionName:leftArm_z]")) ),
+        (gyro_xy : gate(checkbox("[91]gyro_xyOn [motionName:gyro_xy]")) )
       )
     with {
         leftArm_stageLeft = orientStageLeft(leftArm_x, leftArm_y, leftArm_z);
@@ -2942,3 +3127,55 @@ with {
 };
 
 // end further contributions section
+
+//====================================Pink Trombone======================================
+//========================================================================================
+
+//----------------------------`(dm.)pink_trombone_demo`----------------------------------
+// Neil Thapen's Pink Trombone vocal-tract synthesiser (see `pinktrombone.lib`) with its
+// original controls: voicebox (pitch, tenseness, always voice, pitch wobble), tract
+// (tongue index/diameter, nasal) and two independent constrictions (index, diameter, active).
+// As in the original, "always voice" is on by default, so the demo speaks on start-up.
+//
+// #### Usage
+//
+// ```
+// pink_trombone_demo : _
+// ```
+//
+// #### Test
+// ```
+// dm = library("demos.lib");
+// pink_trombone_demo_test = dm.pink_trombone_demo;
+// ```
+//------------------------------------------------------------
+declare pink_trombone_demo author "David Braun";
+declare pink_trombone_demo license "MIT";
+
+pink_trombone_demo = hgroup("[0] Pink Trombone",
+    pt.pinkTrombone2(freq, tenseness, voiced, wobble, tongueIndex, tongueDiameter,
+                  cIndex, cDiameter, cActive, c2Index, c2Diameter, c2Active, nasal)
+)
+with {
+    vb(x) = vgroup("[0] voicebox", x);
+    tr(x) = vgroup("[1] tract", x);
+    cs(x) = vgroup("[2] constriction", x);
+    // keyboard: baseNote F2 = 87.3071 Hz, 20 semitones
+    semitone = vb(hslider("[0] pitch [unit:semitones][style:knob]", 9, 0, 20, 0.01));
+    freq = 87.3071*pow(2, semitone/12);
+    tenseness = vb(hslider("[1] tenseness [style:knob]", 0.6, 0, 1, 0.001));
+    // on by default, as in the original (`alwaysVoice = true`); a checkbox
+    // cannot default to 1
+    voiced = vb(nentry("[2] always voice [style:menu{'off':0;'on':1}]", 1, 0, 1, 1));
+    wobble = vb(checkbox("[3] pitch wobble"));
+    tongueIndex = tr(hslider("[0] tongue index [style:knob]", 12.9, 12, 29, 0.01));
+    tongueDiameter = tr(hslider("[1] tongue diameter [style:knob]", 2.43, 2.05, 3.5, 0.01));
+    nasal = tr(checkbox("[2] nasal (velum open)"));
+    cIndex = cs(hslider("[0] index [style:knob]", 30, 2, 44, 0.01));
+    cDiameter = cs(hslider("[1] diameter [style:knob]", 1.0, 0, 3, 0.01));
+    cActive = cs(checkbox("[2] active"));
+    cs2(x) = vgroup("[3] constriction 2", x);
+    c2Index = cs2(hslider("[0] index [style:knob]", 20, 2, 44, 0.01));
+    c2Diameter = cs2(hslider("[1] diameter [style:knob]", 1.0, 0, 3, 0.01));
+    c2Active = cs2(checkbox("[2] active"));
+};
