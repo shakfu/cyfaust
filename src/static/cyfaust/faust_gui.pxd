@@ -194,10 +194,10 @@ cdef extern from "faust/gui/Soundfile.h":
         int fParts     # the total number of loaded parts
         bint fIsDouble # keep the sample format (float or double)
 
-        Soundfile(int cur_chan, int length, int max_chan, int total_parts, bint is_double)
-        void* allocBufferReal[REAL](int cur_chan, int length, int max_chan)            
+        Soundfile(int cur_chan, int length, int total_parts, bint is_double)
+        Soundfile(int cur_chan, int length, int max_chan, int total_parts, bint is_double)  # deprecated, max_chan ignored
+        void* allocBufferReal[REAL](int cur_chan, int length)
         void copyToOut(int size, int channels, int max_channels, int offset, void* buffer)
-        void shareBuffers(int cur_chan, int max_chan)
         void copyToOutReal[REAL](int size, int channels, int max_channels, int offset, void* buffer)
         void getBuffersOffsetReal[REAL](void* buffers, int offset)
         void emptyFile(int part, int& offset)
@@ -205,16 +205,17 @@ cdef extern from "faust/gui/Soundfile.h":
     cdef cppclass SoundfileReader:
         SoundfileReader() except +
         void setSampleRate(int sample_rate)   
-        Soundfile* createSoundfile(const vector[string]& path_name_list, int max_chan, bint is_double)
+        Soundfile* createSoundfile(const vector[string]& path_name_list, bint is_double)
+        Soundfile* createSoundfile(const vector[string]& path_name_list, int max_chan, bint is_double)  # deprecated, max_chan ignored
         vector[string] checkFiles(const vector[string]& sound_directories, const vector[string]& file_name_list)
         string checkFile(const vector[string]& sound_directories, const string& file_name)
         bint isResampling(int sample_rate)
-        
+
+cdef extern from "faust/gui/SoundUI.h":
     # Global soundfile support
     vector[string] gPathNameList
     Soundfile* defaultsound
-        
-cdef extern from "faust/gui/SoundUI.h":
+
     cdef cppclass SoundUI:
         # Constructor with single directory
         SoundUI(const string& sound_directory, int sample_rate, SoundfileReader* reader, bint is_double) except +

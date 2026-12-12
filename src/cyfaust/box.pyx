@@ -2435,6 +2435,21 @@ def boxes_to_signals(Box b) -> SignalVector | None:
     return SignalVector.from_ptr(vec)
 
 
+def boxes_to_signals2(Box b) -> SignalVector | None:
+    """Compile a box expression in a list of signals in symbolic form,
+    running only the 'deBruijn2Sym' pass (no normal-form simplification).
+
+    returns the signals on success, otherwise None.
+    """
+    cdef string error_msg
+    error_msg.reserve(4096)
+    cdef fs.tvec vec = fb.boxesToSignals2(b.ptr, error_msg)
+    if not error_msg.empty():
+        print(error_msg.decode())
+        return
+    return SignalVector.from_ptr(vec)
+
+
 def create_source_from_boxes(str name_app, Box box, str lang, *args) -> str:
     """Create source code in a target language from a box expression.
 

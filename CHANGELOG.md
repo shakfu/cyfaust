@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 - `Signal.get_interval()`, `Signal.set_interval()` and `Signal.get_nature()`. They need a type-annotated signal, e.g. the result of `simplify_to_normal_form()`. On a raw tree they raise `RuntimeError`. Before, libfaust's assertion threw a C++ exception through a declaration without `except +`, and the process aborted.
 
+- `sig_int64()`, `is_sig_int64()`, `Signal.from_int64()`, `Signal.is_int64()` and `boxes_to_signals2()`, wrapping functions libfaust added in 2.83.1. `boxes_to_signals2()` runs only the `deBruijn2Sym` pass, so its signals are not in normal form. An int64 constant compiles on its own, but in arithmetic it trips a libfaust 2.95.5 normalizer assertion, and the compile returns `None`.
+
+- `tests/test_header_coverage.py` fails when a function exported by `libfaust-box.h`, `libfaust-signal.h`, `libfaust.h`, `interpreter-dsp.h` or `llvm-dsp.h` has no `.pxd` declaration. It catches header additions on a Faust version bump.
+
 ### Changed
 
 - `InterpreterDsp.compute()`, `compute_timestamped()` and `frame()` release the GIL, so separate instances run in parallel on GIL builds too: 3.5x throughput on 4 threads, same as the free-threaded build. Each instance now has its own mutex in every build, held for the whole of each method. Critical sections do not hold while the GIL is released, so they would let `delete()` free an instance during `compute`.
@@ -41,6 +45,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - Upgraded the dev dependency `nh3` to 0.3.8 in `uv.lock`. Version 0.3.2 had no free-threaded 3.15 wheel, and its source build fails under PyO3 0.27.
 
 ### Fixed
+
+- `Signal.is_*()` stubs in `signal.pyi` declared `dict[str, Any]` for 39 methods that return `bool`.
+
+- `faust_gui.pxd` declarations of `Soundfile` and `SoundfileReader` now match Faust 2.95.5: `shareBuffers` removed, `allocBufferReal` and `createSoundfile` without `max_chan`. cyfaust called none of them, so the build was unaffected.
 
 - `create_dsp_factory_from_file()` with a missing file and `get_dsp_factory_from_sha_key()` with an unknown key return `None`, as other failed constructors do. Before, libfaust returned NULL without an error message, and cyfaust wrapped the NULL pointer. Using the factory then crashed. A missing file now prints an error, since libfaust prints none.
 

@@ -1,5 +1,6 @@
 # distutils: language = c++
 
+from libc.stdint cimport int64_t
 from libcpp.string cimport string
 
 from . cimport faust_signal as fs
@@ -136,6 +137,11 @@ cdef class Signal:
     def from_int(int value) -> Signal:
         """Create signal from int"""
         return sig_int(value)
+
+    @staticmethod
+    def from_int64(int64_t value) -> Signal:
+        """Create signal from a 64-bit int"""
+        return sig_int64(value)
 
     @staticmethod
     def from_float(float value) -> Signal:
@@ -547,6 +553,10 @@ cdef class Signal:
         cdef int i
         return fs.isSigInt(self.ptr, &i)
 
+    def is_int64(self) -> bool:
+        cdef int64_t i
+        return fs.isSigInt64(self.ptr, &i)
+
     def is_float(self) -> bool:
         cdef double f
         return fs.isSigReal(self.ptr, &f)
@@ -859,6 +869,17 @@ def sig_int(int n) -> Signal:
     returns the integer signal.
     """
     cdef fs.Signal s = fs.sigInt(n)
+    return Signal.from_ptr(s)
+
+
+def sig_int64(int64_t n) -> Signal:
+    """Constant 64-bit integer : for all t, x(t) = n.
+
+    n - the integer
+
+    returns the integer signal.
+    """
+    cdef fs.Signal s = fs.sigInt64(n)
     return Signal.from_ptr(s)
 
 
@@ -1473,6 +1494,13 @@ def sig_attach(Signal s1, Signal s2) -> Signal:
 def is_sig_int(Signal t) -> dict:
     cdef int i = 0
     if fs.isSigInt(t.ptr, &i):
+        return dict(i=i)
+    else:
+        return {}
+
+def is_sig_int64(Signal t) -> dict:
+    cdef int64_t i = 0
+    if fs.isSigInt64(t.ptr, &i):
         return dict(i=i)
     else:
         return {}

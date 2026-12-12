@@ -1,3 +1,4 @@
+from libc.stdint cimport int64_t
 from libcpp.string cimport string
 from libcpp.vector cimport vector
 
@@ -92,6 +93,8 @@ cdef extern from "faust/dsp/libfaust-signal.h":
     const char* xtendedName(Signal s)
 
     Signal sigInt(int n)
+
+    Signal sigInt64(int64_t n)
 
     Signal sigReal(double n)
 
@@ -200,6 +203,7 @@ cdef extern from "faust/dsp/libfaust-signal.h":
     Signal sigAttach(Signal s1, Signal s2)
 
     bint isSigInt(Signal t, int* i)
+    bint isSigInt64(Signal t, int64_t* i)
     bint isSigReal(Signal t, double* r)
     bint isSigInput(Signal t, int* i)
     bint isSigOutput(Signal t, int* i, Signal& t0)

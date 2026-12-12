@@ -292,6 +292,7 @@ cdef extern from "faust/dsp/libfaust-box.h":
     Box DSPToBoxes(const string& name_app, const string& dsp_content, int argc, const char* argv[], int* inputs, int* outputs, string& error_msg)
     bint getBoxType(Box box, int* inputs, int* outputs)
     tvec boxesToSignals(Box box, string& error_msg)
+    tvec boxesToSignals2(Box box, string& error_msg)
     string createSourceFromBoxes(const string& name_app, Box box, const string& lang, int argc, const char* argv[], string& error_msg)
 
 
