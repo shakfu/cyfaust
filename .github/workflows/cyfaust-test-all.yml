@@ -15,6 +15,7 @@ on:
           - '3.12'
           - '3.13'
           - '3.14'
+          - '3.14t'  # free-threaded
 
 run-name: cyfaust-test-all-${{ github.event.inputs.py_version }}
 

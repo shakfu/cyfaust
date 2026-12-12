@@ -10,7 +10,7 @@ from .signal cimport SignalVector
 from .signal import SignalVector
 
 from .common cimport ParamArray
-from .common import ParamArray
+from .common import ParamArray, _libfaust_lock
 
 ## ---------------------------------------------------------------------------
 ## faust/dsp/libfaust-box
@@ -48,9 +48,9 @@ class box_context:
     required for box operations
     """
     def __enter__(self):
-        fb.createLibContext()
+        create_lib_context()
     def __exit__(self, type, value, traceback):
-        fb.destroyLibContext()
+        destroy_lib_context()
 
 
 cdef class BoxVector:
@@ -230,7 +230,7 @@ cdef class Box:
 
         returns the box as a string
         """
-        return to_string(self, shared, max_size).decode()
+        return to_string(self, shared, max_size)
 
     def print(self, shared: bool = False, max_size: int = 256):
         """Print this box."""
@@ -758,12 +758,20 @@ def extract_name(Box full_label) -> str:
     return fb.extractName(full_label.ptr).decode()
 
 def create_lib_context():
-    """Create global compilation context, has to be done first."""
+    """Create global compilation context, has to be done first.
+
+    Blocks other threads' contexts and compiles until destroy_lib_context(),
+    which must run on the same thread.
+    """
+    _libfaust_lock.acquire()
     fb.createLibContext()
 
 def destroy_lib_context():
     """Destroy global compilation context, has to be done last."""
-    fb.destroyLibContext()
+    try:
+        fb.destroyLibContext()
+    finally:
+        _libfaust_lock.release()
 
 
 # cdef void* get_user_data(Box b):

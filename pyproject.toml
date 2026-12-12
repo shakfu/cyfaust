@@ -71,7 +71,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["scikit-build-core", "cython"]
+requires = ["scikit-build-core", "cython>=3.1"]
 build-backend = "scikit_build_core.build"
 
 [tool.scikit-build]

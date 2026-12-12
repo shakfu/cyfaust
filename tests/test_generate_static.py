@@ -54,16 +54,20 @@ def test_weakref_collected_from_interp(gen):
     assert "import weakref" in gen.COLLECTED_IMPORTS
 
 
-def test_weakref_survives_generation(gen):
-    """`import weakref` is re-emitted, and lands before its first use.
+@pytest.mark.parametrize("module, first_use", [
+    ("weakref", "weakref.ref("),
+    ("threading", "threading.RLock()"),
+])
+def test_stdlib_import_survives_generation(gen, module, first_use):
+    """A stdlib import is re-emitted, and lands before its first use.
 
     This is the regression guard: the generator strips the import from the module
     body, so if generate_header() fails to re-emit it the static build dies with
-    "undeclared name not builtin: weakref".
+    "undeclared name not builtin: ...".
     """
     source = _generate_full_source(gen)
-    assert "import weakref" in source
-    assert source.index("import weakref") < source.index("weakref.WeakSet()")
+    assert f"import {module}" in source
+    assert source.index(f"import {module}") < source.index(first_use)
 
 
 def test_header_does_not_duplicate_hardcoded_imports(gen):

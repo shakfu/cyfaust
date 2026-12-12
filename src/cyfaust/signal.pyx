@@ -5,7 +5,7 @@ from libcpp.string cimport string
 from . cimport faust_signal as fs
 
 from .common cimport ParamArray
-from .common import ParamArray
+from .common import ParamArray, _libfaust_lock
 
 
 def sig_or_float(var: Signal | float) -> Signal:
@@ -36,11 +36,9 @@ cdef fs.Signal _normal_form(fs.Signal s):
 
 class signal_context:
     def __enter__(self):
-        # Create global compilation context, has to be done first.
-        fs.createLibContext()
+        create_lib_context()
     def __exit__(self, type, value, traceback):
-        # Destroy global compilation context, has to be done last.
-        fs.destroyLibContext()
+        destroy_lib_context()
 
 
 cdef class SignalVector:
@@ -789,13 +787,19 @@ def print_signal(Signal sig, bint shared, int max_size) -> str:
 
 def create_lib_context():
     """Create global compilation context, has to be done first.
+
+    Blocks other threads' contexts and compiles until destroy_lib_context(),
+    which must run on the same thread.
     """
+    _libfaust_lock.acquire()
     fs.createLibContext()
 
 def destroy_lib_context():
-    """Destroy global compilation context, has to be done last.
-    """
-    fs.destroyLibContext()
+    """Destroy global compilation context, has to be done last."""
+    try:
+        fs.destroyLibContext()
+    finally:
+        _libfaust_lock.release()
 
 def is_nil(Signal s) -> bool:
     """Check if a signal is nil.

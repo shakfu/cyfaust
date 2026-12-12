@@ -58,7 +58,7 @@ SNDFILE_DEPS := $(if $(filter 1,$(INCLUDE_SNDFILE)),$(LIBSAMPLERATE) $(LIBSNDFIL
 .PHONY: all sync faust faustwithllvm samplerate sndfile build rebuild test wheel sdist \
         generate-static release verify-sync verify-generated pytest clean distclean reset help \
         wheel-static wheel-dynamic wheel-windows wheel-llvm wheel-repair wheel-check \
-        publish publish-test build-llvm test-llvm build-static test-static \
+        publish publish-test build-llvm test-llvm build-static test-static test-ft \
         docs docs-serve docs-deploy docs-diagram docs-clean \
         typecheck lint format qa
 
@@ -156,6 +156,16 @@ build-static: faust generate-static
 # variant, so run this to actually execute the compiled static (monolithic) build.
 test-static: build-static
 	uv run pytest tests/ -v
+	@rm -f DumpCode-*.txt DumpMem-*.txt
+
+# Build and test on free-threaded CPython, in its own env so .venv keeps the
+# GIL build. -W error::RuntimeWarning fails if a module turns the GIL back on.
+FT_PYTHON ?= 3.15t
+FT_VENV ?= .venv-ft
+
+test-ft: faust $(SNDFILE_DEPS)
+	UV_PROJECT_ENVIRONMENT=$(FT_VENV) CMAKE_ARGS="-DSTATIC=OFF" uv sync --python $(FT_PYTHON) --reinstall-package cyfaust
+	UV_PROJECT_ENVIRONMENT=$(FT_VENV) uv run --no-sync pytest tests/ -v -W error::RuntimeWarning
 	@rm -f DumpCode-*.txt DumpMem-*.txt
 
 # Repair wheel by bundling dynamic libraries (platform-specific)
@@ -325,6 +335,7 @@ help:
 	@echo "Test targets:"
 	@echo "  test        - Run tests (interpreter build)"
 	@echo "  test-llvm   - Run tests (LLVM build)"
+	@echo "  test-ft     - Run tests on free-threaded Python (FT_PYTHON=3.15t, env .venv-ft)"
 	@echo "  pytest      - Run pytest directly"
 	@echo ""
 	@echo "Publishing targets:"

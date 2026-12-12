@@ -291,14 +291,15 @@ cdef class LlvmDspFactory:
         cdef LlvmDspFactory factory = LlvmDspFactory.__new__(LlvmDspFactory)
         cdef ParamArray params = ParamArray(args)
         factory.ptr_owner = True
-        factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromFile(
-            filepath.encode('utf8'),
-            params.argc,
-            params.argv,
-            target.encode('utf8'),
-            error_msg,
-            opt_level,
-        )
+        with _libfaust_lock:  # compiles use libfaust's global state
+            factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromFile(
+                filepath.encode('utf8'),
+                params.argc,
+                params.argv,
+                target.encode('utf8'),
+                error_msg,
+                opt_level,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return None
@@ -325,15 +326,16 @@ cdef class LlvmDspFactory:
         cdef LlvmDspFactory factory = LlvmDspFactory.__new__(LlvmDspFactory)
         cdef ParamArray params = ParamArray(args)
         factory.ptr_owner = True
-        factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromString(
-            name_app.encode('utf8'),
-            code.encode('utf8'),
-            params.argc,
-            params.argv,
-            target.encode('utf8'),
-            error_msg,
-            opt_level,
-        )
+        with _libfaust_lock:  # compiles use libfaust's global state
+            factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromString(
+                name_app.encode('utf8'),
+                code.encode('utf8'),
+                params.argc,
+                params.argv,
+                target.encode('utf8'),
+                error_msg,
+                opt_level,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return None
@@ -360,15 +362,16 @@ cdef class LlvmDspFactory:
         cdef LlvmDspFactory factory = LlvmDspFactory.__new__(LlvmDspFactory)
         cdef ParamArray params = ParamArray(args)
         factory.ptr_owner = True
-        factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromSignals(
-            name_app.encode('utf8'),
-            <fs.tvec>signals.ptr,
-            params.argc,
-            params.argv,
-            target.encode('utf8'),
-            error_msg,
-            opt_level,
-        )
+        with _libfaust_lock:  # compiles use libfaust's global state
+            factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromSignals(
+                name_app.encode('utf8'),
+                <fs.tvec>signals.ptr,
+                params.argc,
+                params.argv,
+                target.encode('utf8'),
+                error_msg,
+                opt_level,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return None
@@ -395,15 +398,16 @@ cdef class LlvmDspFactory:
         cdef LlvmDspFactory factory = LlvmDspFactory.__new__(LlvmDspFactory)
         cdef ParamArray params = ParamArray(args)
         factory.ptr_owner = True
-        factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromBoxes(
-            name_app.encode('utf8'),
-            box.ptr,
-            params.argc,
-            params.argv,
-            target.encode('utf8'),
-            error_msg,
-            opt_level,
-        )
+        with _libfaust_lock:  # compiles use libfaust's global state
+            factory.ptr = <fl.llvm_dsp_factory*>fl.createDSPFactoryFromBoxes(
+                name_app.encode('utf8'),
+                box.ptr,
+                params.argc,
+                params.argv,
+                target.encode('utf8'),
+                error_msg,
+                opt_level,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return None

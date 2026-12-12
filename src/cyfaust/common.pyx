@@ -1,8 +1,24 @@
 # distutils: language = c++
 
 import os
+import threading
 
 from libc.stdlib cimport malloc, free
+
+## ---------------------------------------------------------------------------
+## locks shared by all modules
+##
+
+# libfaust keeps its compiler state in one process-wide pointer (gGlobal). A
+# box/signal context and every compile that allocates its own state must hold
+# this lock, or one thread frees the state another is using. Held across the
+# whole context, so it is re-entrant.
+_libfaust_lock = threading.RLock()
+
+# Serializes creating, freeing and invalidating interpreter factories, so
+# delete_all_dsp_factories() cannot miss a new factory or double-free a dying
+# one. Re-entrant because GC may free a factory while this thread holds it.
+_factory_lock = threading.RLock()
 
 ## ---------------------------------------------------------------------------
 ## python c-api functions

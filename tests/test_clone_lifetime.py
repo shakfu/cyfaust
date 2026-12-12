@@ -65,6 +65,16 @@ def test_clone_is_tracked_by_factory():
         c.init(44100)
 
 
+def test_factory_raises_after_delete_all():
+    """A factory freed by delete_all_dsp_factories() raises, not crash."""
+    f = _factory()
+    delete_all_dsp_factories()
+    with pytest.raises(RuntimeError, match="deleted"):
+        f.create_dsp_instance()
+    with pytest.raises(RuntimeError, match="deleted"):
+        f.get_name()
+
+
 def _run_teardown(scenario: str) -> subprocess.CompletedProcess:
     """Run a clone scenario in a fresh interpreter and return the result.
 

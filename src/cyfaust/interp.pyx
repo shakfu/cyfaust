@@ -4,8 +4,6 @@ from libcpp.string cimport string
 from libcpp.map cimport map
 from libc.stdlib cimport malloc, free
 cimport cython
-from libcpp.unordered_set cimport unordered_set
-from cpython.ref cimport PyObject
 from cython.operator cimport dereference as deref, preincrement as inc
 
 from . cimport faust_interp as fi
@@ -14,7 +12,7 @@ from . cimport faust_signal as fs
 
 
 from .common cimport ParamArray
-from .common import ParamArray
+from .common import ParamArray, _libfaust_lock, _factory_lock
 
 from .box cimport Box
 from .box import Box
@@ -56,10 +54,35 @@ index -- APIUI parameter index used to address the control (the cyfaust
          analogue of py-faust-rs's real-heap zone offset)
 """
 
-# Every live InterpreterDspFactory wrapper, weakly referenced. delete_all_dsp_
-# factories() uses this to invalidate wrappers whose C++ factory it destroys, so
-# their __dealloc__ cannot double-free (see delete_all_dsp_factories).
-cdef object _live_factories = weakref.WeakSet()
+# Live InterpreterDspFactory wrappers, id -> weakref, guarded by _factory_lock.
+# delete_all_dsp_factories() invalidates them so their __dealloc__ cannot
+# double-free. A weakref to a dying object returns None, so no thread can
+# revive one; a borrowed pointer gives no such guarantee.
+cdef dict _live_factories = {}
+
+# A cdef global survives the module-dict clearing at shutdown, when the last
+# factories are freed.
+cdef object _flock = _factory_lock
+
+# Bumped by delete_all_dsp_factories(), under _factory_lock. A wrapper from an
+# older generation points into a freed factory. A dying wrapper is past its
+# weakref, so delete_all cannot reach it: it must check this itself.
+cdef unsigned long long _generation = 0
+
+cdef extern from *:
+    """
+    #ifdef Py_GIL_DISABLED
+    #define CYFAUST_FREETHREADED 1
+    #else
+    #define CYFAUST_FREETHREADED 0
+    #endif
+    """
+    const bint CYFAUST_FREETHREADED
+
+# Without the GIL, instances are created and freed in parallel. libfaust locks
+# its factory table only after this call.
+if CYFAUST_FREETHREADED:
+    fi.startMTDSPFactories()
 
 
 ## ---------------------------------------------------------------------------
@@ -76,16 +99,17 @@ def expand_dsp_from_file(filename: str, *args) -> tuple(str, str):
     Returns sha key for expanded dsp string and expanded dsp string
     """
     cdef ParamArray params = ParamArray(args)
-    cdef string error_msg, sha_key 
+    cdef string error_msg, sha_key, result
     error_msg.reserve(4096)
     sha_key.reserve(100) # sha1 is 40 chars
-    cdef string result = fi.expandDSPFromFile(
-        filename.encode('utf8'),
-        params.argc,
-        params.argv,
-        sha_key,
-        error_msg
-    )
+    with _libfaust_lock:
+        result = fi.expandDSPFromFile(
+            filename.encode('utf8'),
+            params.argc,
+            params.argv,
+            sha_key,
+            error_msg
+        )
     if not error_msg.empty():
         print(error_msg.decode())
         return
@@ -94,17 +118,18 @@ def expand_dsp_from_file(filename: str, *args) -> tuple(str, str):
 def expand_dsp_from_string(name_app: str, dsp_content: str, *args) -> tuple(str, str):
     """Expand dsp in a file into a self-contained dsp string."""
     cdef ParamArray params = ParamArray(args)
-    cdef string error_msg, sha_key 
+    cdef string error_msg, sha_key, result
     error_msg.reserve(4096)
     sha_key.reserve(128) # sha1 is 40 chars
-    cdef string result = fi.expandDSPFromString(
-        name_app.encode('utf8'),
-        dsp_content.encode('utf8'),
-        params.argc,
-        params.argv,
-        sha_key,
-        error_msg
-    )
+    with _libfaust_lock:
+        result = fi.expandDSPFromString(
+            name_app.encode('utf8'),
+            dsp_content.encode('utf8'),
+            params.argc,
+            params.argv,
+            sha_key,
+            error_msg
+        )
     if not error_msg.empty():
         print(error_msg.decode())
         return
@@ -118,12 +143,13 @@ def generate_auxfiles_from_file(filename: str, *args) -> bool:
     cdef ParamArray params = ParamArray(args)
     cdef string error_msg
     error_msg.reserve(4096)
-    result = fi.generateAuxFilesFromFile(
-        filename.encode('utf8'),
-        params.argc,
-        params.argv,
-        error_msg
-    )
+    with _libfaust_lock:
+        result = fi.generateAuxFilesFromFile(
+            filename.encode('utf8'),
+            params.argc,
+            params.argv,
+            error_msg
+        )
     if not error_msg.empty():
         print(error_msg.decode())
         return
@@ -137,13 +163,14 @@ def generate_auxfiles_from_string(name_app: str, dsp_content: str, *args) -> boo
     cdef ParamArray params = ParamArray(args)
     cdef string error_msg
     error_msg.reserve(4096)
-    result = fi.generateAuxFilesFromString(
-        name_app.encode('utf8'),
-        dsp_content.encode('utf8'),
-        params.argc,
-        params.argv,
-        error_msg
-    )
+    with _libfaust_lock:
+        result = fi.generateAuxFilesFromString(
+            name_app.encode('utf8'),
+            dsp_content.encode('utf8'),
+            params.argc,
+            params.argv,
+            error_msg
+        )
     if not error_msg.empty():
         print(error_msg.decode())
         return
@@ -234,78 +261,112 @@ cdef class InterpreterDspFactory:
 
     cdef fi.interpreter_dsp_factory* ptr
     cdef bint ptr_owner
-    # Live instances, borrowed: each holds us strongly and erases itself on
-    # dealloc. A C++ set because the GC may clear a Python container first.
-    cdef unordered_set[PyObject*] instances
+    # Live instances, id -> weakref. Each holds us strongly and removes itself
+    # on dealloc. GC may clear this to None before our __dealloc__.
+    cdef dict instances
+    cdef unsigned long long generation
     cdef object __weakref__          # make wrappers weak-referenceable
 
     def __cinit__(self):
         self.ptr = NULL
         self.ptr_owner = False
-        _live_factories.add(self)
+        self.instances = {}
+        with _flock:
+            self.generation = _generation
+            _live_factories[<Py_ssize_t><void*>self] = weakref.ref(self)
 
     def __dealloc__(self):
-        if self.ptr and self.ptr_owner:
-            self._delete_instances()
-            fi.deleteInterpreterDSPFactory(self.ptr)
-            self.ptr = NULL
+        with _flock:
+            _live_factories.pop(<Py_ssize_t><void*>self, None)
+            if self.ptr and self.ptr_owner and self.generation == _generation:
+                self._delete_instances()
+                fi.deleteInterpreterDSPFactory(self.ptr)
+                self.ptr = NULL
 
     cdef void _delete_instances(self):
         """Free live instances; each must go before the factory it uses."""
-        cdef PyObject* p
-        for p in self.instances:     # delete() does not erase
-            (<InterpreterDsp><object>p).delete()
+        if self.instances is None:
+            return
+        for ref in list(self.instances.values()):
+            instance = ref()
+            if instance is not None:
+                (<InterpreterDsp>instance).delete()
 
     cdef InterpreterDsp _track(self, fi.interpreter_dsp* ptr):
         """Wrap an instance that owns ptr and keeps this factory alive."""
         cdef InterpreterDsp instance = InterpreterDsp.from_ptr(ptr, True)
         instance._factory = self
-        self.instances.insert(<PyObject*>instance)
+        self.instances[<Py_ssize_t><void*>instance] = weakref.ref(instance)
         return instance
+
+    cdef int _check_live(self) except -1:
+        """Raise instead of dereferencing a deleted factory. Caller holds _factory_lock."""
+        if self.ptr == NULL or self.generation != _generation:
+            raise RuntimeError(
+                "DSP factory is deleted: delete_all_dsp_factories() ran")
+        return 0
 
     cdef void _invalidate(self):
         """Prepare for out-of-band destruction (delete_all_dsp_factories): free
         our instances while the factory lives, then drop the pointer so
-        __dealloc__ won't delete it a second time."""
+        __dealloc__ won't delete it a second time. Caller holds _factory_lock."""
         self._delete_instances()
         self.ptr = NULL
         self.ptr_owner = False
 
     def get_name(self) -> str:
         """Return factory name."""
-        return self.ptr.getName().decode()
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getName().decode()
 
     def get_sha_key(self) -> str:
         """Return factory SHA key."""
-        return self.ptr.getSHAKey().decode()
-    
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getSHAKey().decode()
+
     def get_dsp_code(self) -> str:
         """Return factory expanded DSP code."""
-        return self.ptr.getDSPCode().decode()
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getDSPCode().decode()
 
     def get_json(self) -> str:
         """Return JSON description of the DSP (UI + metadata)."""
-        return self.ptr.getJSON().decode()
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getJSON().decode()
 
     def get_compile_options(self) -> str:
         """Return factory compile options."""
-        return self.ptr.getCompileOptions().decode()
-    
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getCompileOptions().decode()
+
     def get_library_list(self) -> list[str]:
         """Get the Faust DSP factory list of library dependancies."""
-        return self.ptr.getLibraryList()
-    
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getLibraryList()
+
     def get_include_pathnames(self) -> list[str]:
         """Get the list of all used includes."""
-        return self.ptr.getIncludePathnames()
-    
+        with _factory_lock:
+            self._check_live()
+            return self.ptr.getIncludePathnames()
+
     def get_warning_messages(self) -> list[str]:
         """Get warning messages list for a given compilation."""
-        return [msg.decode() for msg in self.ptr.getWarningMessages()]
+        with _factory_lock:
+            self._check_live()
+            return [msg.decode() for msg in self.ptr.getWarningMessages()]
 
     def create_dsp_instance(self) -> InterpreterDsp:
         """Create a new DSP instance, to be deleted with C++ 'delete'"""
-        return self._track(self.ptr.createDSPInstance())
+        with _factory_lock:
+            self._check_live()
+            return self._track(self.ptr.createDSPInstance())
 
     def set_memory_manager(self, object manager):
         """Set a custom memory manager to be used when creating instances.
@@ -313,11 +374,13 @@ cdef class InterpreterDspFactory:
         Args:
             manager: A memory manager object (currently None to reset to default)
         """
-        # For now, only support None to reset to default
-        if manager is None:
-            self.ptr.setMemoryManager(NULL)
-        else:
-            raise NotImplementedError("Custom memory managers not yet supported in Python interface")
+        with _factory_lock:
+            self._check_live()
+            # For now, only support None to reset to default
+            if manager is None:
+                self.ptr.setMemoryManager(NULL)
+            else:
+                raise NotImplementedError("Custom memory managers not yet supported in Python interface")
 
     def get_memory_manager(self):
         """Return the currently set custom memory manager.
@@ -325,12 +388,15 @@ cdef class InterpreterDspFactory:
         Returns:
             None if no custom manager is set, otherwise raises NotImplementedError
         """
-        cdef fi.dsp_memory_manager* manager = self.ptr.getMemoryManager()
-        if manager == NULL:
-            return None
-        else:
-            # Custom memory managers not yet fully supported in Python interface
-            raise NotImplementedError("Custom memory managers not yet fully supported in Python interface")
+        cdef fi.dsp_memory_manager* manager
+        with _factory_lock:
+            self._check_live()
+            manager = self.ptr.getMemoryManager()
+            if manager is NULL:
+                return None
+            else:
+                # Custom memory managers not yet fully supported in Python interface
+                raise NotImplementedError("Custom memory managers not yet fully supported in Python interface")
 
     def class_init(self, int sample_rate):
         """Initialize the static tables for all factory instances.
@@ -338,16 +404,22 @@ cdef class InterpreterDspFactory:
         Args:
             sample_rate: The sample rate in Hz
         """
-        self.ptr.classInit(sample_rate)
+        with _factory_lock:
+            self._check_live()
+            self.ptr.classInit(sample_rate)
 
     def write_to_bitcode(self) -> str:
         """Write a Faust DSP factory into a bitcode string."""
-        return fi.writeInterpreterDSPFactoryToBitcode(self.ptr).decode()
+        with _factory_lock:
+            self._check_live()
+            return fi.writeInterpreterDSPFactoryToBitcode(self.ptr).decode()
 
     def write_to_bitcode_file(self, bit_code_path: str) -> bool:
         """Write a Faust DSP factory into a bitcode file."""
-        return fi.writeInterpreterDSPFactoryToBitcodeFile(
-            self.ptr, bit_code_path.encode('utf8'))
+        with _factory_lock:
+            self._check_live()
+            return fi.writeInterpreterDSPFactoryToBitcodeFile(
+                self.ptr, bit_code_path.encode('utf8'))
 
     @staticmethod
     cdef InterpreterDspFactory from_ptr(fi.interpreter_dsp_factory* ptr, bint owner=False):
@@ -361,11 +433,12 @@ cdef class InterpreterDspFactory:
     @staticmethod
     def from_sha_key(str sha_key) -> InterpreterDspFactory:
         """create an interpreter dsp factory from a sha key"""
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.getInterpreterDSPFactoryFromSHAKey(
-            sha_key.encode())
+        cdef InterpreterDspFactory factory
+        with _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.getInterpreterDSPFactoryFromSHAKey(
+                sha_key.encode())
         return factory
 
     @staticmethod
@@ -373,16 +446,17 @@ cdef class InterpreterDspFactory:
         """create an interpreter dsp factory from a file"""
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
+        cdef InterpreterDspFactory factory
         cdef ParamArray params = ParamArray(args)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromFile(
-            filepath.encode('utf8'),
-            params.argc,
-            params.argv,
-            error_msg,
-        )
+        with _libfaust_lock, _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromFile(
+                filepath.encode('utf8'),
+                params.argc,
+                params.argv,
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -393,17 +467,18 @@ cdef class InterpreterDspFactory:
         """Create a Faust DSP factory from a vector of output signals."""
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
+        cdef InterpreterDspFactory factory
         cdef ParamArray params = ParamArray(args)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromSignals(
-            name_app.encode('utf8'),
-            <fs.tvec>signals.ptr,
-            params.argc,
-            params.argv,
-            error_msg,
-        )
+        with _libfaust_lock, _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromSignals(
+                name_app.encode('utf8'),
+                <fs.tvec>signals.ptr,
+                params.argc,
+                params.argv,
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -414,17 +489,18 @@ cdef class InterpreterDspFactory:
         """Create a Faust DSP factory from a box expression."""
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
+        cdef InterpreterDspFactory factory
         cdef ParamArray params = ParamArray(args)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromBoxes(
-            name_app.encode('utf8'),
-            box.ptr,
-            params.argc,
-            params.argv,
-            error_msg,
-        )
+        with _libfaust_lock, _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromBoxes(
+                name_app.encode('utf8'),
+                box.ptr,
+                params.argc,
+                params.argv,
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -435,13 +511,14 @@ cdef class InterpreterDspFactory:
         """Create a Faust DSP factory from a bitcode file."""
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.readInterpreterDSPFactoryFromBitcodeFile(
-            bit_code_path.encode('utf8'),
-            error_msg,
-        )
+        cdef InterpreterDspFactory factory
+        with _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.readInterpreterDSPFactoryFromBitcodeFile(
+                bit_code_path.encode('utf8'),
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -452,17 +529,18 @@ cdef class InterpreterDspFactory:
         """Create an interpreter dsp factory from a string"""
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
+        cdef InterpreterDspFactory factory
         cdef ParamArray params = ParamArray(args)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromString(
-            name_app.encode('utf8'),
-            code.encode('utf8'),
-            params.argc,
-            params.argv,
-            error_msg,
-        )
+        with _libfaust_lock, _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.createInterpreterDSPFactoryFromString(
+                name_app.encode('utf8'),
+                code.encode('utf8'),
+                params.argc,
+                params.argv,
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -485,13 +563,14 @@ cdef class InterpreterDspFactory:
         """
         cdef string error_msg
         error_msg.reserve(4096)
-        cdef InterpreterDspFactory factory = InterpreterDspFactory.__new__(
-            InterpreterDspFactory)
-        factory.ptr_owner = True
-        factory.ptr = <fi.interpreter_dsp_factory*>fi.readInterpreterDSPFactoryFromBitcode(
-            bitcode.encode('utf8'),
-            error_msg,
-        )
+        cdef InterpreterDspFactory factory
+        with _factory_lock:
+            factory = InterpreterDspFactory.__new__(InterpreterDspFactory)
+            factory.ptr_owner = True
+            factory.ptr = <fi.interpreter_dsp_factory*>fi.readInterpreterDSPFactoryFromBitcode(
+                bitcode.encode('utf8'),
+                error_msg,
+            )
         if not error_msg.empty():
             print(error_msg.decode())
             return
@@ -537,16 +616,25 @@ cdef class InterpreterDsp:
     cdef object __weakref__          # make wrappers weak-referenceable
 
     def __dealloc__(self):
-        if self._factory is not None:
-            (<InterpreterDspFactory>self._factory).instances.erase(<PyObject*>self)
+        cdef InterpreterDspFactory factory
         if self.sound_ui:
             del self.sound_ui
             self.sound_ui = NULL
         if self.api_ui:
             del self.api_ui
             self.api_ui = NULL
-        if self.ptr and self.ptr_owner:
-            del self.ptr
+        if self._factory is None:
+            if self.ptr and self.ptr_owner:
+                del self.ptr
+                self.ptr = NULL
+            return
+        factory = <InterpreterDspFactory>self._factory
+        with _flock:
+            if factory.instances is not None:
+                factory.instances.pop(<Py_ssize_t><void*>self, None)
+            # The destructor reaches into the factory: leak if delete_all freed it.
+            if self.ptr and self.ptr_owner and factory.generation == _generation:
+                del self.ptr
             self.ptr = NULL
 
     def __cinit__(self):
@@ -557,6 +645,7 @@ cdef class InterpreterDsp:
         self._params_cache = None
         self._factory = None
 
+    @cython.critical_section
     def delete(self):
         """Delete the underlying DSP instance.
 
@@ -590,51 +679,62 @@ cdef class InterpreterDsp:
         dsp.ptr = ptr
         return dsp
 
+    @cython.critical_section
     def get_numinputs(self) -> int:
         """Return instance number of audio inputs."""
         self._check_live()
         return self.ptr.getNumInputs()
 
+    @cython.critical_section
     def get_numoutputs(self) -> int:
         """Return instance number of audio outputs."""
         self._check_live()
         return self.ptr.getNumOutputs()
 
+    @cython.critical_section
     def get_samplerate(self) -> int:
         """Return the sample rate currently used by the instance."""
         self._check_live()
         return self.ptr.getSampleRate()
 
+    @cython.critical_section
     def init(self, int sample_rate):
         """Global init, calls static class init and instance init."""
         self._check_live()
         self.ptr.init(sample_rate)
 
+    @cython.critical_section
     def instance_init(self, int sample_rate):
         """Init instance state."""
         self._check_live()
         self.ptr.instanceInit(sample_rate)
 
+    @cython.critical_section
     def instance_constants(self, int sample_rate):
         """Init instance constant state."""
         self._check_live()
         self.ptr.instanceConstants(sample_rate)
 
+    @cython.critical_section
     def instance_reset_user_interface(self):
         """Init default control parameters values."""
         self._check_live()
         self.ptr.instanceResetUserInterface()
 
+    @cython.critical_section
     def instance_clear(self):
         """Init instance state but keep the control parameter values."""
         self._check_live()
         self.ptr.instanceClear()
 
+    @cython.critical_section
     def clone(self) -> InterpreterDsp:
         """Return a clone of the instance, owned like a create_dsp_instance() result."""
-        self._check_live()
-        return (<InterpreterDspFactory>self._factory)._track(self.ptr.clone())
+        with _factory_lock:  # delete_all must see the clone, or miss the factory
+            self._check_live()
+            return (<InterpreterDspFactory>self._factory)._track(self.ptr.clone())
 
+    @cython.critical_section
     def build_user_interface(self, str sound_directory="", int sample_rate=-1):
         """Trigger the ui_interface parameter with instance specific calls
 
@@ -697,6 +797,7 @@ cdef class InterpreterDsp:
             ))
         return out
 
+    @cython.critical_section
     def params(self) -> list:
         """List the DSP's UI control parameters as `Param` objects.
 
@@ -733,6 +834,7 @@ cdef class InterpreterDsp:
         available = [p.path for p in params]
         raise ValueError(f"unknown parameter {key!r}; available: {available}")
 
+    @cython.critical_section
     def get_param(self, str key) -> float:
         """Read a control parameter by full path or unambiguous leaf label.
 
@@ -742,6 +844,7 @@ cdef class InterpreterDsp:
         p = self._resolve(key)
         return float(self.api_ui.getParamValue(<int>p.index))
 
+    @cython.critical_section
     def set_param(self, str key, float value):
         """Set an input control parameter; takes effect on the next `compute`.
 
@@ -755,6 +858,7 @@ cdef class InterpreterDsp:
                 f"parameter {p.path!r} is an output ({p.kind}) and cannot be set")
         self.api_ui.setParamValue(<int>p.index, value)
 
+    @cython.critical_section
     def control(self):
         """Read all controllers (buttons, sliders, etc.), and update the DSP state.
         
@@ -764,6 +868,7 @@ cdef class InterpreterDsp:
         self._check_live()
         self.ptr.control()
 
+    @cython.critical_section
     def frame(self, float[::1] inputs not None, float[::1] outputs not None):
         """DSP instance computation to process one single frame.
         
@@ -776,6 +881,7 @@ cdef class InterpreterDsp:
         self._check_live()
         self.ptr.frame(&inputs[0], &outputs[0])
         
+    @cython.critical_section
     def compute(self, int count, float[:, ::1] inputs not None, float[:, ::1] outputs not None):
         """DSP instance computation with successive in/out audio buffers.
 
@@ -799,6 +905,7 @@ cdef class InterpreterDsp:
             free(input_ptrs)
             free(output_ptrs)
 
+    @cython.critical_section
     def compute_timestamped(self, double date_usec, int count, float[:, ::1] inputs not None, float[:, ::1] outputs not None):
         """DSP instance computation with timestamp for sample-accurate timing.
 
@@ -832,6 +939,7 @@ cdef class InterpreterDsp:
             free(input_ptrs)
             free(output_ptrs)
 
+    @cython.critical_section
     def metadata(self) -> dict:
         """Get DSP metadata as a dictionary.
 
@@ -872,9 +980,14 @@ def delete_all_dsp_factories():
     __dealloc__ would later call deleteInterpreterDSPFactory() on an already-freed
     factory -- a double free that aborts with 'deleteDSPFactory factory not found!'.
     """
-    for f in list(_live_factories):
-        (<InterpreterDspFactory>f)._invalidate()
-    fi.deleteAllInterpreterDSPFactories()
+    global _generation
+    with _factory_lock:
+        for ref in list(_live_factories.values()):
+            f = ref()
+            if f is not None:
+                (<InterpreterDspFactory>f)._invalidate()
+        fi.deleteAllInterpreterDSPFactories()
+        _generation += 1
 
 def get_all_dsp_factories():
     """Return Faust DSP factories of the library cache as a vector of their SHA keys."""
@@ -885,7 +998,11 @@ def start_multithreaded_access_mode() -> bool:
     return fi.startMTDSPFactories()
 
 def stop_multithreaded_access_mode():
-    """Stop multi-thread access mode."""
+    """Stop multi-thread access mode.
+
+    A free-threaded build starts this mode at import. Stopping it makes
+    parallel instance creation and deletion unsafe.
+    """
     fi.stopMTDSPFactories()
 
 def read_dsp_factory_from_bitcode(str bitcode) -> InterpreterDspFactory:

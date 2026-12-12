@@ -244,6 +244,17 @@ else()
 endif()
 
 # ----------------------------------------------------------------------------
+# Free-threading: Cython emits the declaration only for free-threaded CPython
+# builds, so the flag is safe everywhere. LLVM is excluded until LlvmDsp gets
+# the InterpreterDsp lifetime and locking fixes (see TODO.md).
+# ----------------------------------------------------------------------------
+if(LLVM)
+    set(CYTHON_FT_FLAGS)
+else()
+    set(CYTHON_FT_FLAGS -X freethreading_compatible=True)
+endif()
+
+# ----------------------------------------------------------------------------
 # Helper function to create Cython extension
 # ----------------------------------------------------------------------------
 function(add_cython_extension NAME PYX_FILE)
@@ -260,7 +271,7 @@ function(add_cython_extension NAME PYX_FILE)
     add_custom_command(
         OUTPUT ${CXX_OUTPUT}
         COMMAND Python::Interpreter -m cython
-            -3 --cplus
+            -3 --cplus ${CYTHON_FT_FLAGS}
             "${PYX_FILE}"
             --output-file "${CXX_OUTPUT}"
         DEPENDS ${PYX_FILE}
@@ -341,7 +352,7 @@ else()
     add_custom_command(
         OUTPUT ${STATIC_CXX_OUTPUT}
         COMMAND Python::Interpreter -m cython
-            -3 --cplus
+            -3 --cplus ${CYTHON_FT_FLAGS}
             "${STATIC_SRC_DIR}/cyfaust.pyx"
             --output-file "${STATIC_CXX_OUTPUT}"
         DEPENDS "${STATIC_SRC_DIR}/cyfaust.pyx" "${BACKEND_CONFIG_FILE}"
