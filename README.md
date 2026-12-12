@@ -240,7 +240,7 @@ See the full [Building from Source](https://shakfu.github.io/cyfaust/building/) 
 | Platform | Architecture | Status |
 |----------|-------------|--------|
 | macOS | arm64 (Apple Silicon) | Wheel |
-| Linux | x86_64 | Wheel (glibc 2.34+) |
+| Linux | x86_64 | Wheel (glibc 2.28+) |
 | Windows | x86_64 | Not supported (prebuilt `libfaustwithllvm.lib` has an incompatible MSVC ABI) |
 
 ## Prior Art of Faust + Python

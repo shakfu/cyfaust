@@ -11,9 +11,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        # ubuntu-22.04 (glibc 2.35), not ubuntu-latest (24.04 / glibc 2.39):
-        # build against an older glibc so the wheel installs on older systems.
-        os: [macos-latest, ubuntu-22.04]
+        # Linux builds in build_linux_wheels (manylinux_2_28 container).
+        os: [macos-latest]
         py_version: ['3.10', '3.11', '3.12', '3.13', '3.14']
     env:
       UV_PYTHON: "${{ matrix.py_version }}"  # overrides the local-dev pin in .python-version
@@ -33,7 +32,7 @@ jobs:
           ${{ github.workspace }}/lib/libfaustwithllvm.*
           ${{ github.workspace }}/lib/faustwithllvm.*
           ${{ github.workspace }}/lib/static/libfaustwithllvm.*
-        key: ${{ runner.os }}-libfaustwithllvm
+        key: ${{ runner.os }}-libfaustwithllvm-${{ hashFiles('scripts/manage.py') }}
 
     - name: Setup python
       uses: actions/setup-python@v7
@@ -61,25 +60,12 @@ jobs:
       if: runner.os == 'macOS'
       run: brew install libsndfile libsamplerate
 
-    - name: Install audio libraries (Linux)
-      if: runner.os == 'Linux'
-      run: sudo apt-get update && sudo apt-get install -y libsndfile1-dev libsamplerate0-dev libasound2-dev
-
     - name: Setup faustwithllvm
       if: steps.cache-libfaustwithllvm.outputs.cache-hit != 'true'
       run: python3 scripts/manage.py setup --faustwithllvm
 
     - name: Build wheel (LLVM static for release)
       run: make wheel-llvm
-
-    - name: Repair wheel (Linux - manylinux compliance)
-      if: runner.os == 'Linux'
-      run: |
-        pip install auditwheel patchelf
-        for whl in dist/*.whl; do
-          auditwheel repair "$whl" -w dist/
-          rm "$whl"
-        done
 
     - name: Repair wheel (macOS - delocate)
       if: runner.os == 'macOS'
@@ -97,10 +83,63 @@ jobs:
         name: dist-llvm-${{ matrix.os }}-py${{ matrix.py_version }}
         path: ./dist/*.whl
 
+  # The prebuilt Linux libfaustwithllvm.a (Faust 2.95.5+) is built with GCC 14
+  # (gcc-toolset-14) and references GCC 14 libstdc++ symbols such as
+  # __cxa_call_terminate. Linking it on Ubuntu 22.04 (GCC 11) leaves them
+  # undefined, and the wheel fails at import. manylinux_2_28 uses the same
+  # toolset, which links those symbols statically from libstdc++_nonshared.a.
+  build_linux_wheels:
+    name: Build Linux wheels (manylinux_2_28)
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+        fetch-depth: '1'
+
+    # Extract FAUST_VERSION so the cache invalidates on a faust bump.
+    - name: Get faust version
+      id: faust
+      run: echo "version=$(grep -oP 'FAUST_VERSION = \"\K[^\"]+' scripts/manage.py)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache libfaustwithllvm (manylinux_2_28)
+      uses: actions/cache@v4
+      with:
+        path: lib/static/libfaustwithllvm.a
+        key: linux-manylinux_2_28-libfaustwithllvm-${{ steps.faust.outputs.version }}
+
+    # Overrides [tool.cibuildwheel] in pyproject.toml, which builds the
+    # interpreter wheel. libz and libtinfo are linked by CMakeLists.txt for LLVM.
+    - name: Build wheels
+      uses: pypa/cibuildwheel@v4.1.0
+      env:
+        CIBW_ENVIRONMENT_LINUX: CMAKE_ARGS="-DSTATIC=ON -DLLVM=ON"
+        CIBW_BEFORE_ALL_LINUX: >-
+          (dnf -y install epel-release || yum -y install epel-release) &&
+          (dnf -y install libsndfile-devel libsamplerate-devel alsa-lib-devel zlib-devel ncurses-devel cmake git make gcc-c++ ||
+           yum -y install libsndfile-devel libsamplerate-devel alsa-lib-devel zlib-devel ncurses-devel cmake git make gcc-c++) &&
+          gcc --version | head -1 &&
+          (test -f lib/static/libfaustwithllvm.a || python3 scripts/manage.py setup --faustwithllvm) &&
+          python3 scripts/generate_static.py
+        CIBW_TEST_COMMAND: >-
+          python -c "import cyfaust; assert cyfaust.LLVM_BACKEND, 'not an LLVM build'; print(cyfaust.get_version())"
+
+    - name: Rename wheels to cyfaust-llvm
+      run: |
+        for whl in wheelhouse/cyfaust-*.whl; do
+          python3 scripts/rename_wheel.py "$whl" cyfaust-llvm --delete
+        done
+        ls -la wheelhouse/
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dist-llvm-linux-manylinux_2_28
+        path: ./wheelhouse/*.whl
+
   collect-artifacts:
     name: Collect all artifacts
     runs-on: ubuntu-latest
-    needs: build_wheels
+    needs: [build_wheels, build_linux_wheels]
     steps:
     - name: Download all artifacts
       uses: actions/download-artifact@v8

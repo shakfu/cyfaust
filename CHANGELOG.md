@@ -46,6 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ### Fixed
 
+- The Linux `cyfaust-llvm` wheel failed at import with `undefined symbol: __cxa_call_terminate`. Faust 2.95.5's prebuilt `libfaustwithllvm.a` is built with GCC 14 and references libstdc++ symbols that the GCC 11 runtime on Ubuntu 22.04 lacks. The wheel now builds in the `manylinux_2_28` container, whose `gcc-toolset-14` links those symbols statically. This also lowers its glibc floor from 2.35 to 2.28. The `libfaustwithllvm` CI cache key now changes with `scripts/manage.py`, so a Faust bump no longer restores the old library.
+
 - `Signal.is_*()` stubs in `signal.pyi` declared `dict[str, Any]` for 39 methods that return `bool`.
 
 - `faust_gui.pxd` declarations of `Soundfile` and `SoundfileReader` now match Faust 2.95.5: `shareBuffers` removed, `allocBufferReal` and `createSoundfile` without `max_chan`. cyfaust called none of them, so the build was unaffected.
