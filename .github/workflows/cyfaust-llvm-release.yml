@@ -13,7 +13,7 @@ jobs:
       matrix:
         # Linux builds in build_linux_wheels (manylinux_2_28 container).
         os: [macos-latest]
-        py_version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        py_version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
     env:
       UV_PYTHON: "${{ matrix.py_version }}"  # overrides the local-dev pin in .python-version
 
@@ -111,7 +111,7 @@ jobs:
     # Overrides [tool.cibuildwheel] in pyproject.toml, which builds the
     # interpreter wheel. libz and libtinfo are linked by CMakeLists.txt for LLVM.
     - name: Build wheels
-      uses: pypa/cibuildwheel@v4.1.0
+      uses: pypa/cibuildwheel@v4.4.0
       env:
         CIBW_ENVIRONMENT_LINUX: CMAKE_ARGS="-DSTATIC=ON -DLLVM=ON"
         CIBW_BEFORE_ALL_LINUX: >-

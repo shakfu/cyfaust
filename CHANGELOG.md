@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ---
 
+## [0.3.1]
+
+### Added
+
+- Python 3.15 wheels in both release workflows. cibuildwheel is bumped from 4.1.0 to 4.4.0, since 4.1.0 builds cp315 only with `cpython-prerelease` enabled and bundles a pre-final 3.15.
+
 ## [0.3.0]
 
 ### Added
